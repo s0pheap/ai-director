@@ -7,7 +7,7 @@ import { useLive } from "../../api/live";
 import type { Board } from "../../api/types";
 import { useApp } from "../../app/store";
 import type { ProjectTab } from "../../app/store";
-import { Pill, Tabs, label, money } from "../../ui";
+import { Pill, Spinner, Tabs, label, money } from "../../ui";
 import { StudioTab } from "./studio/StudioTab";
 import { NeedsPanel } from "./needs/NeedsPanel";
 import { StoryboardTab } from "./board/StoryboardTab";
@@ -26,9 +26,10 @@ export interface TabProps {
 export function ProjectScreen({ project, tab }: { project: string; tab: ProjectTab }) {
   const { go, projects } = useApp();
   const [board, setBoard] = useState<Board | null>(null);
+  const [loaded, setLoaded] = useState(false); // first answer in: null now means "no files yet"
   const tick = useLive(project, ["files"], 4000, 30000);
   const reloadBoard = useCallback(() => {
-    api.board(project).then(setBoard).catch(() => setBoard(null));
+    api.board(project).then(setBoard).catch(() => setBoard(null)).finally(() => setLoaded(true));
   }, [project]);
   useEffect(reloadBoard, [reloadBoard, tick]);
 
@@ -36,6 +37,8 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
   const title = board?.title || item?.title || project;
   const stages = (board?.stages || []).filter((s) => !s.undeclared);
   const spent = board?.cost?.total_spent_usd;
+  const styleId = board?.style_playbook || board?.storyboard?.style_playbook || "";
+  const style = styleId ? `${styleId.startsWith("lemo:") ? "Lemo-Opuscar · " : ""}${label(styleId.replace(/^(lemo|om):/, ""))} look` : "";
   const props: TabProps = { project, board, reloadBoard };
   const tabs: { id: ProjectTab; label: string; badge?: number }[] = [
     { id: "studio", label: "Studio" },
@@ -53,7 +56,7 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
           <div className="proj-meta">
             {item?.busy ? <Pill tone="ok">● {item.busy === "queued" ? "Queued" : item.busy === "preparing" ? "Preparing" : "Working"}</Pill> : null}
             {board && board.pipeline.pipeline_type !== "unknown" && <span>{label(board.pipeline.pipeline_type)}</span>}
-            {(board?.style_playbook || board?.storyboard?.style_playbook) && <span>{board.style_playbook || board.storyboard?.style_playbook}</span>}
+            {style && <span>{style}</span>}
             {board?.storyboard?.total_duration_seconds ? <span>{Math.round(board.storyboard.total_duration_seconds)} s</span> : null}
             {spent != null && <span>{money(spent)} spent</span>}
           </div>
@@ -69,11 +72,12 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
         </header>
         <Tabs className="proj-tabs" tabs={tabs} value={tab} onChange={(t) => go({ view: "project", project, tab: t })} />
         <div className="proj-body">
+          {!loaded && tab !== "studio" && <div className="empty"><Spinner /></div>}
           {tab === "studio" && <StudioTab {...props} />}
-          {tab === "storyboard" && <StoryboardTab {...props} />}
-          {tab === "script" && <ScriptTab {...props} />}
-          {tab === "media" && <MediaTab {...props} />}
-          {tab === "cost" && <CostTab {...props} />}
+          {loaded && tab === "storyboard" && <StoryboardTab {...props} />}
+          {loaded && tab === "script" && <ScriptTab {...props} />}
+          {loaded && tab === "media" && <MediaTab {...props} />}
+          {loaded && tab === "cost" && <CostTab {...props} />}
         </div>
       </section>
       <aside className="proj-needs" aria-label="Needs you">

@@ -18,7 +18,7 @@ export function Player({ item, lib, onLib, onClose, onUse }: {
     </>
   );
   return (
-    <Modal title={nameOf(item)} onClose={onClose} actions={actions}>
+    <Modal wide title={nameOf(item)} onClose={onClose} actions={actions}>
       <div className="look-player">
         <div className="look-player-src">{familyOf(item)}</div>
         {item.tab === "lemo" ? <LemoFilm item={item} lib={lib} onLib={onLib} />

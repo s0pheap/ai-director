@@ -135,6 +135,7 @@ img, video { display: block; max-width: 100%; }
 .toast.bad { border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 40; padding: 16px; }
 .modal { background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r-xl); padding: 20px; width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; box-shadow: var(--shadow); animation: rise 0.18s var(--ease); }
+.modal.wide { width: min(980px, 100%); }
 .modal h2 { font: 400 26px/1.1 var(--serif); margin: 0 0 8px; }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
