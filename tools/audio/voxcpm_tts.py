@@ -9,6 +9,8 @@ settings, never from this file:
     VOXCPM_ALIGN_URL       aligner, e.g. http://<host>:8809             POST /align
     VOXCPM_ALIGN_API_KEY   its key (the TTS key does not work here)
     VOXCPM_ALIGN_TAU       optional pass mark for the aligner score (0-1)
+    VOXCPM_VOICE           optional default voice (model), e.g. sopheap
+    VOXCPM_REFERENCE_AUDIO_PATH  optional default voice clip: narration then clones this voice
 
 /tts answers a 48 kHz mono 16-bit WAV (headers X-Audio-Duration, X-Model). The voices ("models": base and
 the LoRAs such as opal) are listed by /health and change on the server, so they are read, not hard-coded.
@@ -47,6 +49,8 @@ ENV_TTS_KEY = "VOXCPM_TTS_API_KEY"
 ENV_ALIGN = "VOXCPM_ALIGN_URL"
 ENV_ALIGN_KEY = "VOXCPM_ALIGN_API_KEY"
 ENV_TAU = "VOXCPM_ALIGN_TAU"
+ENV_VOICE = "VOXCPM_VOICE"
+ENV_REFERENCE = "VOXCPM_REFERENCE_AUDIO_PATH"
 MAX_CHARS = 5000          # one /tts request
 MAX_ALIGN_CHARS = 20000   # one /align request
 SPLIT_OVER = 200          # longer text: let the server speak it sentence by sentence
@@ -83,6 +87,15 @@ def tau() -> float | None:
     except (KeyError, ValueError):
         return None
     return value if 0.0 <= value <= 1.0 else None
+
+
+def default_voice() -> str | None:
+    return (os.environ.get(ENV_VOICE) or "").strip() or None
+
+
+def default_reference() -> Path | None:
+    value = (os.environ.get(ENV_REFERENCE) or "").strip().strip('"')
+    return Path(value).expanduser() if value else None
 
 
 def split_text(text: str, limit: int = MAX_CHARS) -> list[str]:
@@ -205,7 +218,8 @@ class VoxCPMTTS(BaseTool):
         "khmer": True,
     }
     best_for = [
-        "Khmer narration with the team's fine-tuned voices (list_models shows them, e.g. opal)",
+        "Khmer narration with the team's fine-tuned voices (list_models shows them, e.g. opal); "
+        "uses the default voice and voice clip from Settings when set",
         "a cloned voice from a clean 3-15 second reference clip",
         "word timings for Khmer subtitles and cuts (forced aligner), and checking a take says its script",
         "free takes, repeatable with a fixed seed",
@@ -221,7 +235,7 @@ class VoxCPMTTS(BaseTool):
                                          "align: word timings for an existing audio file. list_models: the voices."},
             "text": {"type": "string", "description": "Khmer text to speak (or, for align, the whole transcript of the audio)."},
             "model": {"type": "string", "description": "Voice: 'base' or a fine-tuned voice from list_models. "
-                                                       "Empty: the server's default voice."},
+                                                       "Empty: the voice set in Settings, else the server's default."},
             "voice": {"type": "string", "description": "Alias for model."},
             "seed": {"type": "integer", "description": "Fixed seed: same text + seed = same take. Empty: a new take each time."},
             "normalize": {"type": "boolean", "default": True, "description": "Spell out numbers, dates and currency."},
@@ -229,7 +243,11 @@ class VoxCPMTTS(BaseTool):
                                 "description": "Speak sentence by sentence (default: on for text over 200 characters)."},
             "cfg_value": {"type": "number", "minimum": 0.5, "maximum": 5.0, "description": "Guidance, default 2.0."},
             "inference_timesteps": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Default 10."},
-            "reference_audio": {"type": "string", "description": "clone: path to clean speech of one speaker, 3-15 s."},
+            "reference_audio": {"type": "string", "description": "clone: path to clean speech of one speaker, 3-15 s "
+                                                                 "(default: the team's reference clip from Settings)."},
+            "use_default_reference": {"type": "boolean", "default": True,
+                                      "description": "generate: when Settings has a reference clip, clone that voice. "
+                                                     "False: plain voice, no cloning."},
             "denoise": {"type": "boolean", "default": True, "description": "clone: clean the reference first."},
             "audio_path": {"type": "string", "description": "align: the audio file to time."},
             "align": {"type": "boolean", "default": False,
@@ -285,7 +303,7 @@ class VoxCPMTTS(BaseTool):
 
     def _fields(self, inputs: dict[str, Any], text: str) -> dict[str, Any]:
         fields: dict[str, Any] = {"text": text, "normalize": bool(inputs.get("normalize", True))}
-        model = inputs.get("model") or inputs.get("voice")
+        model = inputs.get("model") or inputs.get("voice") or default_voice()
         if model:
             fields["model"] = str(model)
         split = inputs.get("split_sentences")
@@ -327,7 +345,9 @@ class VoxCPMTTS(BaseTool):
             VoxCPMTTS._health = None
             return ToolResult(success=True, data={
                 "tts": self._reachable(), "tts_url_set": bool(_url(ENV_TTS)), "tts_key_set": bool(_headers(ENV_TTS_KEY)),
-                "align_url_set": bool(_url(ENV_ALIGN)), "align_key_set": bool(_headers(ENV_ALIGN_KEY)), "tau": tau()})
+                "align_url_set": bool(_url(ENV_ALIGN)), "align_key_set": bool(_headers(ENV_ALIGN_KEY)), "tau": tau(),
+                "default_voice": default_voice(), "voice_clip_set": bool(default_reference()),
+                "voice_clip_found": bool(default_reference() and default_reference().is_file())})
         if op == "align":
             return self._run_align(inputs, start)
         if not _url(ENV_TTS):
@@ -349,10 +369,14 @@ class VoxCPMTTS(BaseTool):
         if not text:
             return ToolResult(success=False, error="text is required")
         clip = None
-        if op == "clone":
-            clip = Path(str(inputs.get("reference_audio") or ""))
-            if not clip.is_file():
-                return ToolResult(success=False, error="clone needs reference_audio: clean speech of one speaker, 3-15 s")
+        if inputs.get("reference_audio"):
+            clip = Path(str(inputs["reference_audio"]))
+        elif op == "clone" or inputs.get("use_default_reference", True):
+            clip = default_reference()
+        if clip is not None and not clip.is_file():
+            return ToolResult(success=False, error=f"the voice clip {clip} was not found (Settings > Lab voice, {ENV_REFERENCE})")
+        if op == "clone" and clip is None:
+            return ToolResult(success=False, error="clone needs reference_audio: clean speech of one speaker, 3-15 s")
 
         output = Path(inputs.get("output_path") or "voxcpm_tts.wav")
         suffix = output.suffix.lower() or ".wav"
@@ -375,7 +399,9 @@ class VoxCPMTTS(BaseTool):
             return ToolResult(success=False, error=f"VoxCPM failed: {exc}")
 
         data: dict[str, Any] = {
-            "provider": "voxcpm", "operation": op, "model": model_used or inputs.get("model") or inputs.get("voice"),
+            "provider": "voxcpm", "operation": "clone" if clip else "generate",
+            "model": model_used or inputs.get("model") or inputs.get("voice") or default_voice(),
+            "voice_clip": clip.name if clip else None,
             "seed": inputs.get("seed"), "output": str(wav_path), "format": "wav",
             "duration_seconds": round(duration, 3), "requests": len(parts),
         }

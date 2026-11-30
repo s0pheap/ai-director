@@ -183,3 +183,23 @@ def test_free_and_discovered():
 
     assert VoxCPMTTS.runtime == ToolRuntime.LOCAL  # the desktop app runs it without a paid-step card
     assert "voxcpm_tts" in [t.name for t in TTSSelector()._providers()]
+
+
+def test_default_voice_and_voice_clip_from_settings(server, tmp_path, monkeypatch):
+    calls, _ = server
+    clip = tmp_path / "ref.wav"
+    clip.write_bytes(make_wav(9.0))
+    monkeypatch.setenv(vox.ENV_VOICE, "sopheap")
+    monkeypatch.setenv(vox.ENV_REFERENCE, str(clip))
+    r = VoxCPMTTS().execute({"text": "សួស្តី", "output_path": str(tmp_path / "a.wav")})
+    assert r.success, r.error
+    assert calls[-1]["url"].endswith("/tts/clone") and calls[-1]["data"]["model"] == "sopheap"
+    assert r.data["operation"] == "clone" and r.data["voice_clip"] == "ref.wav"
+
+    r = VoxCPMTTS().execute({"text": "x", "model": "opal", "use_default_reference": False,
+                             "output_path": str(tmp_path / "b.wav")})
+    assert calls[-1]["url"].endswith("/tts") and calls[-1]["json"]["model"] == "opal" and r.data["voice_clip"] is None
+
+    monkeypatch.setenv(vox.ENV_REFERENCE, str(tmp_path / "missing.wav"))
+    r = VoxCPMTTS().execute({"text": "x", "output_path": str(tmp_path / "c.wav")})
+    assert not r.success and "missing.wav" in r.error
