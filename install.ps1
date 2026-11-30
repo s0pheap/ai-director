@@ -1,10 +1,10 @@
-# OpenMontage Desktop: install or update on this PC (Windows).
+# AI Director (the OpenMontage desktop app): install or update on this PC (Windows).
 #
 #   From a copy of the repo:   powershell -ExecutionPolicy Bypass -File install.ps1
 #   Fresh PC:                  powershell -ExecutionPolicy Bypass -File install.ps1 -Dir "$HOME\OpenMontage"
 #
 # It: gets (or updates) the code, creates .venv, installs the Python packages (plus the window and
-# tray packages), installs the Remotion packages when Node.js is there, and puts an "OpenMontage"
+# tray packages), installs the Remotion packages when Node.js is there, and puts an "AI Director"
 # shortcut on the desktop. Claude Code, Node.js, ffmpeg and the provider keys are handled in the
 # app's Setup and Settings pages. Run it again to update.
 param(
@@ -81,15 +81,18 @@ if (-not (Have git) -or -not (Have npm) -or -not $sh) {
 }
 
 Step "Desktop shortcut"
-$launcher = Join-Path $Dir "Start OpenMontage.cmd"
+$launcher = Join-Path $Dir "Start AI Director.cmd"
 $shell = New-Object -ComObject WScript.Shell
-$link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "OpenMontage.lnk"))
+$desk = [Environment]::GetFolderPath("Desktop")
+$old = Join-Path $desk "OpenMontage.lnk"   # the shortcut from before the rename
+if (Test-Path $old) { Remove-Item $old -Force }
+$link = $shell.CreateShortcut((Join-Path $desk "AI Director.lnk"))
 $link.TargetPath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
 $link.Arguments = "-NoProfile -WindowStyle Hidden -Command `"& '$py' -m desktop --window`""
 $link.WorkingDirectory = $Dir
 $link.IconLocation = "$env:WINDIR\System32\imageres.dll,18"
-$link.Description = "OpenMontage Desktop"
+$link.Description = "AI Director"
 $link.Save()
 
-Write-Host "`nDone. Open 'OpenMontage' on your desktop (or run: $launcher)." -ForegroundColor Green
+Write-Host "`nDone. Open 'AI Director' on your desktop (or run: $launcher)." -ForegroundColor Green
 Write-Host "First time: the Setup page shows what is still missing; Settings takes your provider keys."

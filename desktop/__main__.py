@@ -1,6 +1,6 @@
-"""OpenMontage Desktop.
+"""AI Director (the OpenMontage desktop app).
 
-    python -m desktop --window        # the app in its own window, with a tray icon (Start OpenMontage)
+    python -m desktop --window        # the app in its own window, with a tray icon (Start AI Director)
     python -m desktop                 # the app in your browser
     python -m desktop --port 4760     # choose the port
     python -m desktop --model sonnet  # this run only; Settings keeps the saved choice
@@ -34,7 +34,7 @@ def _ask_running_copy(port: int) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="OpenMontage Desktop")
+    parser = argparse.ArgumentParser(description="AI Director")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--window", action="store_true", help="open in its own window with a tray icon")
     parser.add_argument("--model", help="Claude model for this run (Settings keeps the saved one)")
@@ -72,7 +72,7 @@ def main() -> None:
             webbrowser.open(url)
         print(exc)
         raise SystemExit(0) from exc
-    print(f"OpenMontage Desktop on {url}")
+    print(f"AI Director on {url}")
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning"))
     if window is None:
         if not args.no_browser:

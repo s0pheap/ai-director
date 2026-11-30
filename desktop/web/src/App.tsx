@@ -25,7 +25,7 @@ export function App() {
       <div className="shell-main">
         <div className="shell-top">
           <IconButton icon="menu" label="Menu" onClick={() => setMenu(true)} />
-          <b>OpenMontage</b>
+          <b>AI Director</b>
         </div>
         <main className="shell-view" key={view.view === "project" ? `p:${view.project}` : view.view}>
           {view.view === "home" && <HomeScreen />}
@@ -53,7 +53,7 @@ function Sidebar({ open }: { open: boolean }) {
   const auth = status?.auth;
   return (
     <aside className={`side ${open ? "open" : ""}`} aria-label="Navigation">
-      <div className="side-brand"><Logo /><b>OpenMontage</b></div>
+      <div className="side-brand"><Logo /><b>AI Director</b></div>
       {nav.map((n) => (
         <button key={n.id} className={`side-nav ${route.view === n.id || (n.id === "home" && route.view === "look") ? "on" : ""}`} onClick={() => go({ view: n.id })}>
           <Icon name={n.icon} />{n.label}{n.badge ? <span style={{ marginLeft: "auto" }}><Badge n={n.badge} /></span> : null}

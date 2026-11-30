@@ -80,7 +80,7 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
         await hub.stop()
         worker.shutdown()  # stop a running turn (and everything it started) when the app closes
 
-    app = FastAPI(title="OpenMontage Desktop", lifespan=lifespan)
+    app = FastAPI(title="AI Director", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")

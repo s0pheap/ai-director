@@ -71,7 +71,7 @@ export function SetupScreen() {
   if (!setup) {
     return (
       <div className="setup">
-        <h1 className="setup-title">Welcome to OpenMontage</h1>
+        <h1 className="setup-title">Welcome to AI Director</h1>
         <div className="setup-loading"><Spinner /> Checking this PC…</div>
       </div>
     );
@@ -89,7 +89,7 @@ export function SetupScreen() {
 
   return (
     <div className="setup">
-      <h1 className="setup-title">{ready ? "You're all set" : "Welcome to OpenMontage"}</h1>
+      <h1 className="setup-title">{ready ? "You're all set" : "Welcome to AI Director"}</h1>
       <p className="setup-lead">
         {ready
           ? "Everything the app needs is on this PC. Come back here any time to check again or add the optional extras."

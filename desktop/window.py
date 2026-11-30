@@ -14,7 +14,7 @@ from __future__ import annotations
 import threading
 from typing import Callable
 
-TITLE = "OpenMontage"
+TITLE = "AI Director"
 QUIT_WHILE_BUSY = "A video is being made. Quitting stops it. Quit anyway?"
 
 
@@ -48,8 +48,8 @@ class Window:
         try:
             import pystray
 
-            self.tray = pystray.Icon("openmontage", _icon_image(), TITLE, menu=pystray.Menu(
-                pystray.MenuItem("Open OpenMontage", lambda: self.show(), default=True),
+            self.tray = pystray.Icon("aidirector", _icon_image(), TITLE, menu=pystray.Menu(
+                pystray.MenuItem("Open AI Director", lambda: self.show(), default=True),
                 pystray.MenuItem("Quit", lambda: self.quit(busy))))
             self.tray.run_detached()
         except Exception:  # noqa: BLE001 - no tray: closing the window quits

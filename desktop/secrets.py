@@ -152,7 +152,7 @@ def export_env(repo: Path = REPO_ROOT, state_dir: Path | None = None) -> list[st
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
-        lines = ["# Written by OpenMontage Desktop (Settings > Export). Keep this file private."]
+        lines = ["# Written by AI Director (Settings > Export). Keep this file private."]
     done: set[str] = set()
     out = []
     for line in lines:

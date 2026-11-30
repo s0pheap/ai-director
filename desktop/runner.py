@@ -62,7 +62,7 @@ MAX_EVENTS_BYTES = 50 * 1024 * 1024
 OPEN_STATUSES = ("queued", "preparing", "running")
 _NOTHING = object()
 
-APPEND_PROMPT = """You are running inside OpenMontage Desktop, a local app that drives this repository for one person.
+APPEND_PROMPT = """You are running inside AI Director, the OpenMontage desktop app: a local app that drives this repository for one person.
 - The project id is "{project}". Keep this production's files under projects/{project}/.
 - The person cannot see a terminal. Ask every question with mcp__openmontage__ask_person (2-4 options, your recommendation first), never with AskUserQuestion. If it says nobody answered, end your turn with the question.
 - At every checkpoint where the pipeline manifest requires human approval, and before any paid batch, call mcp__openmontage__checkpoint_review with a short summary, the artifact paths, any cost estimate and the provider/model decisions, and follow its answer.
@@ -432,7 +432,7 @@ class InstanceLock:
                 fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             self._fh.close()
-            raise RuntimeError(f"OpenMontage Desktop is already running on {self.path.parent}") from exc
+            raise RuntimeError(f"AI Director is already running on {self.path.parent}") from exc
 
     def release(self) -> None:
         with suppress(OSError, ValueError):

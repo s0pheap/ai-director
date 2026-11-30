@@ -81,7 +81,7 @@ function buildRows(events: ChatEvent[]): Row[] {
       case "session": {
         const om = e.mcp?.openmontage;
         if (om && om !== "connected")
-          rows.push({ t: "line", key, tone: "bad", text: `The OpenMontage tools did not start (${om}). The agent can't make media in this turn.` });
+          rows.push({ t: "line", key, tone: "bad", text: `The video tools did not start (${om}). The agent can't make media in this turn.` });
         break;
       }
       case "result":
