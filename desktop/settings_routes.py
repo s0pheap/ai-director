@@ -8,6 +8,7 @@
     POST /api/settings/check        {"key"}: test one provider setting (free checks only)
     POST /api/settings/import       {"text"}: take the values of a .env file the person picked;
                                     no body: the values the project's own .env has
+    POST /api/settings/voice-clip   (a .wav body): the team voice clip the Lab voice clones
     POST /api/settings/export       write the stored settings into the repo .env (for terminal use)
     GET  /api/tools                 the tool list: what is ready, what each setting unlocks
     POST /api/tools/refresh         rebuild it now
@@ -17,12 +18,15 @@ No route ever returns a stored key: only whether it is set and its last four cha
 
 from __future__ import annotations
 
+import io
+import os
 import threading
+import wave
 import time
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
 
 from desktop import REPO_ROOT, appsettings, envspec, secrets, setup, toolcache
 
@@ -57,7 +61,38 @@ def add_settings_routes(app: FastAPI, worker, state_root: Path,
         return {"sections": sections, "status": secrets.status(fields, state_root),
                 "app": appsettings.load(state_root), "app_fields": appsettings.describe(),
                 "env_file_exists": secrets.env_file(REPO_ROOT).is_file(),
-                "stored_count": len(secrets.read(state_root))}
+                "stored_count": len(secrets.read(state_root)),
+                "voice_clip": voice_clip_info()}
+
+    def voice_clip_path() -> Path:
+        return state_root / "voice" / "reference.wav"  # where voxcpm_tts looks (tools/audio/voxcpm_tts.team_clip)
+
+    def voice_clip_info() -> dict[str, Any] | None:
+        try:
+            with wave.open(str(voice_clip_path()), "rb") as w:
+                return {"seconds": round(w.getnframes() / w.getframerate(), 2)}
+        except (OSError, wave.Error, EOFError, ZeroDivisionError):
+            return None
+
+    @app.post("/api/settings/voice-clip")
+    async def post_voice_clip(request: Request) -> dict[str, Any]:
+        """The team voice clip (a .wav someone sent): the Lab voice clones it by default."""
+        data = await request.body()
+        if len(data) > 20_000_000:
+            raise HTTPException(400, "That clip is too big: use 3-15 seconds of speech.")
+        try:
+            with wave.open(io.BytesIO(data), "rb") as w:
+                seconds = w.getnframes() / w.getframerate()
+        except (wave.Error, EOFError, ZeroDivisionError) as exc:
+            raise HTTPException(400, "That isn't a .wav file the app can read (use 16-bit PCM WAV).") from exc
+        if not 2 <= seconds <= 30:
+            raise HTTPException(400, f"The clip is {seconds:.1f} s: use 3-15 seconds of one person speaking.")
+        path = voice_clip_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+        return {"ok": True, "voice_clip": {"seconds": round(seconds, 2)}}
 
     def changed() -> None:
         worker.refresh_tools()  # new keys unlock tools: rebuild the list (and the allow list) now

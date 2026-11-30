@@ -324,6 +324,7 @@ export interface Settings {
   app_fields: AppField[];
   env_file_exists: boolean;
   stored_count: number;
+  voice_clip?: { seconds: number } | null;  // the team voice clip the Lab voice clones
 }
 export interface KeyCheck {
   ok: boolean;

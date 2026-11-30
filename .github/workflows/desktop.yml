@@ -1,0 +1,132 @@
+# AI Director (the desktop app): check it on Windows, then publish "AI Director Setup" as a download.
+#
+# Teammates download the Setup from the repo's Releases page, always at the same link:
+#   https://github.com/<owner>/<repo>/releases/latest/download/AI-Director-Setup.exe
+# The Setup is small: it installs the code from main, so a new Setup is only needed when the
+# installer changes; everyone else updates from inside the app (Settings > Updates).
+#
+# The team voice clip is NOT in this Setup: release downloads of a public repo are public. Send the
+# clip with the .env file; teammates import both in Settings > Import / export.
+
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "installer/**"
+      - "install.ps1"
+      - "tools/**"
+      - "requirements*.txt"
+      - ".env.example"
+      - "tests/contracts/test_desktop_*.py"
+      - "tests/contracts/test_voxcpm_tts.py"
+      - ".github/workflows/desktop.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "installer/**"
+      - "install.ps1"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-desktop.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/web/package-lock.json
+
+      - name: Python packages
+        run: python -m pip install -r requirements.txt -r requirements-desktop.txt pytest
+
+      - name: Build the app page
+        working-directory: desktop/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Desktop tests
+        run: python -m pytest tests/contracts -q -p no:cacheprovider -k "desktop or voxcpm or lemo or baze"
+
+      - name: install.ps1 parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+
+  setup:
+    name: Publish AI Director Setup
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write   # create / update the release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ }
+          if (-not $iscc) { choco install innosetup -y --no-progress }
+
+      - name: Build the Setup
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build.ps1 -Branch main
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item "installer\Output\AI Director Setup.exe" "AI-Director-Setup.exe"
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "desktop-setup"
+          $short = "${{ github.sha }}".Substring(0, 7)
+          $notes = @"
+          **Download ``AI-Director-Setup.exe`` below** and double-click it (no administrator rights needed).
+
+          It installs Git, Python, Node.js and ffmpeg if missing, downloads AI Director from ``main``, and puts it
+          on the desktop and in the Start menu. The first install takes several minutes.
+
+          Windows may say "Windows protected your PC" because the Setup isn't signed: click **More info**, then **Run anyway**.
+
+          After installing: finish the Setup page (Claude Code + your own sign-in), then
+          **Settings > Import / export > Choose files...** and pick the ``.env`` file and voice clip your team sent you.
+
+          Built from $short. Later updates come through the app: **Settings > Updates**.
+          "@
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag "AI-Director-Setup.exe" --title "AI Director Setup" --notes $notes --target "${{ github.sha }}" --latest
+          } else {
+            gh release upload $tag "AI-Director-Setup.exe" --clobber
+            gh release edit $tag --notes $notes --latest
+          }
+          if ($LASTEXITCODE -ne 0) { exit 1 }

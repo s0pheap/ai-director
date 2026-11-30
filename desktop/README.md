@@ -5,8 +5,10 @@ pick a look, and approve each step. It runs on your PC; nothing is hosted for an
 
 ## Install on a teammate's PC (Windows)
 
-**Easiest:** run `AI Director Setup.exe` (build it with `installer\build.ps1`, see below). It needs no
-administrator rights. A window shows the install; it takes several minutes the first time. It:
+**Easiest:** download **[AI-Director-Setup.exe](https://github.com/s0pheap/OpenMontage/releases/latest/download/AI-Director-Setup.exe)**
+(GitHub builds it on every push to `main`: `.github/workflows/desktop.yml`) and double-click it. If Windows says
+"Windows protected your PC" (the Setup isn't signed): **More info > Run anyway**. It needs no administrator
+rights. A window shows the install; it takes several minutes the first time. It:
 
 - installs what's missing with winget: Git, Python 3.12, Node.js, ffmpeg
 - downloads the code into `%LOCALAPPDATA%\Programs\AI Director\app`
@@ -22,8 +24,10 @@ on the lab network the **Lab voice** card: the narration server's address and ke
 `VOXCPM_TTS_API_KEY`) and the aligner's own address and key (`VOXCPM_ALIGN_URL`, `VOXCPM_ALIGN_API_KEY`);
 `VOXCPM_ALIGN_TAU` (a pass mark for word scores) is optional, and so are `VOXCPM_VOICE` (empty: the
 team voice, sopheap) and `VOXCPM_REFERENCE_AUDIO_PATH` (empty: the team voice clip the Setup installs;
-`none`: no cloning). Put the team clip at `installeroiceeference.wav` before building the Setup;
-it is kept out of git because the repo is public.
+`none`: no cloning).
+
+**From the team:** you get a `.env` file (keys and addresses) and the voice clip (`.wav`) privately, not
+through GitHub. **Settings > Import / export > Choose files…** and pick both.
 Keys stay on that PC, in the app's private store; the agent never sees them.
 
 ## Update
@@ -43,6 +47,9 @@ the downloaded code, your saved keys and settings (default: keep them).
 winget install --id JRSoftware.InnoSetup -e --scope user     # once
 powershell -ExecutionPolicy Bypass -File installer\build.ps1     # the Setup installs the code from main
 ```
+
+Building it yourself puts the team voice clip in (from `installer\voice\reference.wav`); the GitHub
+release never has it, because release downloads of a public repo are public.
 
 Output: `installer\Output\AI Director Setup.exe`. The Setup downloads the code from GitHub's `main`, so
 push to `main` for teammates to get it (new installs and the Update button).

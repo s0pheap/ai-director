@@ -190,7 +190,7 @@ const settings: Settings = {
     { name: "person_wait_min", default: 10, kind: "number", min: 1, max: 240, label: "Question / permission wait (minutes)", help: "After this, the agent ends its turn with the question." },
     { name: "checkpoint_wait_min", default: 30, kind: "number", min: 1, max: 1440, label: "Checkpoint wait (minutes)", help: "How long a stage review waits for you." },
   ],
-  env_file_exists: true, stored_count: 3,
+  env_file_exists: true, stored_count: 3, voice_clip: null,
 };
 const tools: Tools = {
   built: now - 600, building: false, available: 48, total: 168, errors: [],
@@ -347,6 +347,10 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
       const st = settings.status[body.key];
       return st?.set ? { ok: true, detail: body.key === "BAZE_API_KEY" ? "BAZE answered: 214 models available" : "Ready: the key itself is checked on the first real call", tools: [] }
         : { ok: false, detail: `${body.key} is not set`, tools: [] };
+    }
+    if (a === "settings" && b === "voice-clip") {
+      settings.voice_clip = { seconds: 9.65 };
+      return { ok: true, voice_clip: settings.voice_clip };
     }
     if (a === "settings" && b === "import") {
       if (typeof body?.text !== "string") return { ok: true, imported: [], unknown: [], missing_files: [] };

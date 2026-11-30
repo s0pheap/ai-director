@@ -492,25 +492,37 @@ function EnvPanel({ settings, onImported }: { settings: Settings; onImported: ()
   const [confirm, setConfirm] = useState(false);
   const [imported, setImported] = useState<string[] | null>(null);
   const [fromFile, setFromFile] = useState<(ImportResult & { name: string }) | null>(null);
+  const [clip, setClip] = useState<{ name: string; seconds: number } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  const importFile = async (file: File | undefined) => {
-    if (!file) return;
+  // the team sends a .env (keys) and a .wav (the voice clip); either or both can be chosen at once
+  const importFiles = async (files: File[]) => {
+    if (!files.length) return;
     setBusy("file");
-    try {
-      if (file.size > 200_000) throw new Error("That file is too big to be a .env file.");
-      const r = await api.importEnvFile(await file.text());
-      setFromFile({ ...r, name: file.name });
-      if (r.imported.length) {
-        toast(`Imported ${r.imported.length} setting${r.imported.length === 1 ? "" : "s"} from ${file.name}`);
-        onImported();
+    let changed = false;
+    for (const file of files) {
+      try {
+        if (/\.wav$/i.test(file.name)) {
+          const r = await api.uploadVoiceClip(file);
+          setClip({ name: file.name, seconds: r.voice_clip.seconds });
+          toast(`Voice clip set from ${file.name}`);
+          changed = true;
+        } else {
+          if (file.size > 200_000) throw new Error(`${file.name} is too big to be a .env file.`);
+          const r = await api.importEnvFile(await file.text());
+          setFromFile({ ...r, name: file.name });
+          if (r.imported.length) {
+            toast(`Imported ${r.imported.length} setting${r.imported.length === 1 ? "" : "s"} from ${file.name}`);
+            changed = true;
+          }
+        }
+      } catch (e) {
+        toast(errorText(e), "bad");
       }
-    } catch (e) {
-      toast(errorText(e), "bad");
-    } finally {
-      setBusy(null);
-      if (picker.current) picker.current.value = "";
     }
+    setBusy(null);
+    if (picker.current) picker.current.value = "";
+    if (changed) onImported();
   };
   const [exported, setExported] = useState<{ n: number; path: string } | null>(null);
 
@@ -551,14 +563,18 @@ function EnvPanel({ settings, onImported }: { settings: Settings; onImported: ()
 
       <section className="settings-card">
         <header className="settings-card-head">
-          <h2>Import a .env file</h2>
-          <Button variant="primary" icon="download" busy={busy === "file"} onClick={() => picker.current?.click()}>Choose file…</Button>
-          <input ref={picker} type="file" accept=".env,.txt,text/plain" hidden onChange={(e) => importFile(e.target.files?.[0])} />
+          <h2>Import from your team</h2>
+          <Button variant="primary" icon="download" busy={busy === "file"} onClick={() => picker.current?.click()}>Choose files…</Button>
+          <input ref={picker} type="file" multiple accept=".env,.txt,.wav,text/plain,audio/wav" hidden
+            onChange={(e) => importFiles(Array.from(e.target.files ?? []))} />
         </header>
         <p className="settings-card-help">
-          Got a .env file from your team? Choose it here: its keys and addresses are copied into the app, replacing
-          the ones with the same names. Empty lines in the file don't clear anything. Afterwards you can delete the file.
+          Got a .env file and a voice clip (.wav) from your team? Choose both here. The .env's keys and addresses
+          are copied into the app, replacing the ones with the same names (empty lines don't clear anything); the
+          clip becomes the voice the Lab voice speaks in. Afterwards you can delete the files.
+          {" "}{settings.voice_clip ? `Voice clip: set (${settings.voice_clip.seconds.toFixed(1)} s).` : "Voice clip: none yet."}
         </p>
+        {clip && <div className="settings-result">Voice clip set from <code>{clip.name}</code> ({clip.seconds.toFixed(1)} s)</div>}
         {fromFile && (
           <div className="settings-result">
             {fromFile.imported.length

@@ -98,6 +98,7 @@ export const api = {
   checkKey: (key: string) => post<KeyCheck>("/api/settings/check", { key }),
   importEnv: () => post<ImportResult>("/api/settings/import"),
   importEnvFile: (text: string) => post<ImportResult>("/api/settings/import", { text }),
+  uploadVoiceClip: (file: File) => call<{ ok: true; voice_clip: { seconds: number } }>("POST", "/api/settings/voice-clip", undefined, file),
   exportEnv: () => post<{ ok: true; exported: string[]; path: string }>("/api/settings/export"),
   tools: () => get<Tools>("/api/tools"),
   refreshTools: () => post<{ ok: true }>("/api/tools/refresh"),

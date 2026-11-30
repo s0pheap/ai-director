@@ -198,3 +198,28 @@ def test_settings_routes(tmp_path, monkeypatch):
     assert r["imported"] == ["VOXCPM_REFERENCE_AUDIO_PATH"]  # a path that exists on this PC is kept
     assert client.post("/api/settings/import", json={"text": "x" * 300_000}, headers=h).status_code == 400
 
+    # the team voice clip sent with it
+    import io
+    import wave
+
+    def wav(seconds: float) -> bytes:
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+            w.writeframes(b"\x00\x00" * int(seconds * 16000))
+        return buf.getvalue()
+
+    assert client.get("/api/settings").json()["voice_clip"] is None
+    assert client.post("/api/settings/voice-clip", content=wav(9)).status_code == 403
+    r = client.post("/api/settings/voice-clip", content=wav(9), headers=h)
+    assert r.status_code == 200 and r.json()["voice_clip"] == {"seconds": 9.0}
+    assert (tmp_path / "voice" / "reference.wav").read_bytes() == wav(9)
+    assert client.get("/api/settings").json()["voice_clip"] == {"seconds": 9.0}
+    assert client.post("/api/settings/voice-clip", content=b"not audio", headers=h).status_code == 400
+    assert client.post("/api/settings/voice-clip", content=wav(60), headers=h).status_code == 400
+    assert (tmp_path / "voice" / "reference.wav").read_bytes() == wav(9)  # a bad upload keeps the clip
+
+    from tools.audio import voxcpm_tts
+    monkeypatch.setenv("OPENMONTAGE_DESKTOP_HOME", str(tmp_path))
+    assert voxcpm_tts.team_clip() == tmp_path / "voice" / "reference.wav"  # the tool clones what was uploaded
+
