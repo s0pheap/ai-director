@@ -116,6 +116,7 @@ def settings(repo: Path, state_dir: Path, free_tools: Iterable[str] = ()) -> dic
     deny += [f"{shell}({p})" for shell in SHELLS for p in ("* .env*", "*/.env*", "*'.env*", '*".env*', ".env*",
                                                            "*secrets.env*", "*OpenMontageDesktop*",
                                                            "*openmontage-desktop*")]
+    deny += [f"{shell}({p} -m backlot*)" for shell in SHELLS for p in ("python", "py", "python3")]
     return {"permissions": {"allow": allow, "ask": ask, "deny": deny, "additionalDirectories": []}}
 
 

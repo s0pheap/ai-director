@@ -93,8 +93,8 @@ def test_appsettings_defaults_bounds_and_bad_file(tmp_path):
     assert appsettings.load(tmp_path)["budget_usd"] == 5.0
     (tmp_path / "app.json").write_text("{broken", encoding="utf-8")
     assert appsettings.load(tmp_path)["stall_min"] == 15
-    saved = appsettings.save({"budget_usd": 9999, "model": "sonnet; rm -rf", "backlot": "yes"}, tmp_path)
-    assert saved["budget_usd"] == 500 and saved["model"] == "" and saved["backlot"] is True
+    saved = appsettings.save({"budget_usd": 9999, "model": "sonnet; rm -rf"}, tmp_path)
+    assert saved["budget_usd"] == 500 and saved["model"] == "" and "backlot" not in saved
     with pytest.raises(ValueError):
         appsettings.save({"nope": 1}, tmp_path)
     limits = appsettings.limits(appsettings.save({"budget_usd": 0, "timeout_min": 10}, tmp_path))

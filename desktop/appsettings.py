@@ -28,7 +28,6 @@ FIELDS: dict[str, tuple[Any, str, float | None, float | None, str, str]] = {
                         "After this, the agent ends its turn with the question instead of waiting."),
     "checkpoint_wait_min": (30, "number", 1, 24 * 60, "Checkpoint wait (minutes)",
                             "How long a stage review waits for you."),
-    "backlot": (True, "bool", None, None, "Show the Backlot board", "The production board beside the chat."),
 }
 
 

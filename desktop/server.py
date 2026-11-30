@@ -16,6 +16,8 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from desktop import REPO_ROOT, STATE_DIR, appsettings
 from desktop.runner import PROJECT_ID, Limits, ProjectSession, Worker, auth_status
+from desktop import library
+from desktop.board_routes import add_board_routes
 from desktop.settings_routes import add_settings_routes
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -54,7 +56,7 @@ class Registry:
         return out
 
 
-def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, model: str | None = None,
+def create_app(state_root: Path = STATE_DIR, model: str | None = None,
                limits: Limits | None = None, worker: Worker | None = None,
                show_window: Callable[[], None] | None = None) -> FastAPI:
     """``model`` / ``limits`` override the saved app settings for this run (command-line flags)."""
@@ -71,7 +73,9 @@ def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, mod
 
     @asynccontextmanager
     async def lifespan(_app):
+        await hub.start()
         yield
+        await hub.stop()
         worker.shutdown()  # stop a running turn (and everything it started) when the app closes
 
     app = FastAPI(title="OpenMontage Desktop", lifespan=lifespan)
@@ -88,6 +92,7 @@ def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, mod
     registry = Registry(state_root, worker)
     app.state.worker = worker
     add_settings_routes(app, worker, state_root, use)
+    hub = add_board_routes(app, state_root)
 
     @app.post("/api/window/show")
     def window_show() -> dict[str, Any]:
@@ -102,7 +107,7 @@ def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, mod
 
     @app.get("/api/status")
     def status() -> dict[str, Any]:
-        return {"auth": auth_status(), "backlot_url": backlot_url, "app": appsettings.load(state_root)}
+        return {"auth": auth_status(), "app": appsettings.load(state_root)}
 
     @app.get("/api/projects")
     def projects() -> list[dict[str, Any]]:
@@ -128,7 +133,18 @@ def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, mod
         if auth["loggedIn"] is False:  # None (couldn't tell) lets the turn run and report
             raise HTTPException(409, auth["message"])
         try:
-            turn = worker.submit(session, str(body.get("text") or ""))
+            context, shown = "", None
+            look = body.get("look")
+            if look is not None:
+                if not isinstance(look, dict):
+                    raise HTTPException(400, "look must be an object")
+                try:
+                    context = library.look_instruction(look, project, state_root) if look.get("kind") != "agent" else                         "The person did not pick a look: propose two or three that fit (OpenMontage playbooks or Lemo-Opuscar styles) and ask."
+                except library.LibraryError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                shown = {"look": {"kind": str(look.get("kind")), "id": str(look.get("id") or ""),
+                                  "name": str(look.get("name") or "")[:120]}}
+            turn = worker.submit(session, str(body.get("text") or ""), context, shown)
         except (RuntimeError, ValueError) as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"ok": True, "turn": turn.id}

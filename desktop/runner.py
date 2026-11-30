@@ -70,6 +70,7 @@ APPEND_PROMPT = """You are running inside OpenMontage Desktop, a local app that 
 - API keys are configured in the app; never read, print or ask for them. Tools read them themselves.
 - An action outside the allow list is shown to the person to allow or refuse. A refusal is their decision: do not rephrase the command to get around it.
 - Keep chat replies short: what you did, what is next. Details belong in the project artifacts.
+- This app shows the production board itself: skip `python -m backlot open` (it is blocked here).
 """
 FRESH_NOTE = ("(Note from the app: the earlier conversation for this project could not be resumed, so this "
               "is a fresh one. Catch up from the files under projects/{project}/ before you continue.)\n\n")
@@ -511,7 +512,10 @@ class Worker:
                              "error": "The app closed while this turn was running. Send a message to carry on."})
 
     # -- public ---------------------------------------------------------------
-    def submit(self, session: ProjectSession, prompt: str) -> Turn:
+    def submit(self, session: ProjectSession, prompt: str, context: str = "",
+               shown: dict[str, Any] | None = None) -> Turn:
+        """Queue a turn. ``context`` goes to the agent before the message but is not shown as the
+        person's words; ``shown`` adds fields to the chat's user event (for example the picked look)."""
         prompt = prompt.strip()
         if not prompt:
             raise ValueError("empty message")
@@ -523,9 +527,10 @@ class Worker:
             busy = [*self.queued, *([self.current] if self.current else [])]
             if any(t.session.project == session.project for t in busy):
                 raise RuntimeError("A turn is already queued or running for this project")
-            turn = Turn(session, prompt)
+            text = f"(From the app) {context.strip()}\n\n{prompt}" if context.strip() else prompt
+            turn = Turn(session, text)
             self.queued.append(turn)
-        session.log({"kind": "user", "text": _cut(prompt, 20_000), "turn": turn.id})
+        session.log({"kind": "user", "text": _cut(prompt, 20_000), "turn": turn.id, **(shown or {})})
         session.log({"kind": "status", "status": "queued", "turn": turn.id})
         self._queue.put(turn)
         return turn

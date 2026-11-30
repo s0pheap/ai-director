@@ -5,7 +5,7 @@
     python -m desktop --port 4760     # choose the port
     python -m desktop --model sonnet  # this run only; Settings keeps the saved choice
     python -m desktop --budget 2      # this run only: max USD per turn (0 = none)
-    python -m desktop --no-browser --no-backlot
+    python -m desktop --no-browser
 
 A second start does not open a second copy: it asks the running one to show its window (or opens
 the page in the browser).
@@ -21,24 +21,6 @@ import urllib.request
 import webbrowser
 
 from desktop import DEFAULT_PORT, STATE_DIR
-
-
-def _ensure_backlot() -> str | None:
-    try:
-        from backlot import DEFAULT_PORT as BACKLOT_PORT
-        from backlot.__main__ import _server_alive, _spawn_server
-    except Exception:  # noqa: BLE001 - the board is optional
-        return None
-    if not _server_alive(BACKLOT_PORT):
-        try:
-            _spawn_server(BACKLOT_PORT)
-        except Exception:  # noqa: BLE001
-            return None
-        for _ in range(40):
-            if _server_alive(BACKLOT_PORT):
-                break
-            time.sleep(0.25)
-    return f"http://127.0.0.1:{BACKLOT_PORT}"
 
 
 def _ask_running_copy(port: int) -> bool:
@@ -58,7 +40,6 @@ def main() -> None:
     parser.add_argument("--model", help="Claude model for this run (Settings keeps the saved one)")
     parser.add_argument("--budget", type=float, default=None, help="max USD per turn for this run; 0 = none")
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--no-backlot", action="store_true")
     args = parser.parse_args()
 
     import uvicorn
@@ -83,16 +64,15 @@ def main() -> None:
             window = Window(url)
         except ImportError:
             print("pywebview is not installed: opening in the browser (pip install -r requirements-desktop.txt)")
-    backlot_url = None if args.no_backlot or not saved["backlot"] else _ensure_backlot()
     try:
-        app = create_app(backlot_url=backlot_url, model=args.model, limits=limits,
+        app = create_app(model=args.model, limits=limits,
                          show_window=window.show if window else None)
     except RuntimeError as exc:  # another copy already runs this state folder
         if not _ask_running_copy(args.port) and not args.no_browser:
             webbrowser.open(url)
         print(exc)
         raise SystemExit(0) from exc
-    print(f"OpenMontage Desktop on {url}" + (f"  (board: {backlot_url})" if backlot_url else ""))
+    print(f"OpenMontage Desktop on {url}")
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning"))
     if window is None:
         if not args.no_browser:
