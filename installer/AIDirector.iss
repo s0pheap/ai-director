@@ -2,9 +2,10 @@
 ;
 ;   powershell -ExecutionPolicy Bypass -File installer\build.ps1       -> installer\Output\AI Director Setup.exe
 ;
-; The Setup is small: it carries install.ps1 and the icon, then runs install.ps1 in a window, which
-; installs what is missing (Git, Python, Node.js, ffmpeg), downloads the code from GitHub into
-; <install folder>\app, and prepares everything. Shortcuts go on the desktop and in the Start menu.
+; The Setup carries install.ps1, the icon and (unless built with -NoRuntime) the programs the app needs
+; in <install folder>\runtime: Python with the app's packages, Node.js, ffmpeg and Git. It then runs
+; install.ps1 in a window, which downloads the code from GitHub into <install folder>\app and prepares
+; everything (anything still missing is installed with winget or downloaded). Shortcuts go on the desktop and in the Start menu.
 ; No administrator rights: everything is installed for this Windows user.
 
 #ifndef Branch
@@ -38,6 +39,10 @@ CloseApplications=no
 [Files]
 Source: "..\install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\desktop\assets\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef Runtime
+; Python (with the app's packages), Node.js, ffmpeg and Git: install.ps1 and the app put them first on PATH
+Source: "{#Runtime}\*"; DestDir: "{app}\runtime"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 #ifdef VoiceClip
 ; the team's narration voice (not in the public repo): voxcpm_tts clones it by default
 Source: "{#VoiceClip}"; DestDir: "{localappdata}\OpenMontageDesktop\voice"; DestName: "reference.wav"; Flags: ignoreversion

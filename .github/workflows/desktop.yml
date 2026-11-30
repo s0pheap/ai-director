@@ -2,8 +2,10 @@
 #
 # Teammates download the Setup from the repo's Releases page, always at the same link:
 #   https://github.com/<owner>/<repo>/releases/latest/download/AI-Director-Setup.exe
-# The Setup is small: it installs the code from main, so a new Setup is only needed when the
-# installer changes; everyone else updates from inside the app (Settings > Updates).
+# The Setup carries the programs the app needs (Python with the app's packages, Node.js, ffmpeg,
+# Git: installer/fetch-runtime.ps1), so a teammate's PC needs nothing installed first. The code still
+# comes from main, so updates stay small: everyone updates from inside the app (Settings > Updates).
+# A new Setup is built when the installer, the desktop app or the Python packages change.
 #
 # The team voice clip is NOT in this Setup: release downloads of a public repo are public. Send the
 # clip with the .env file; teammates import both in Settings > Import / export.
@@ -72,12 +74,14 @@ jobs:
       - name: Desktop tests
         run: python -m pytest tests/contracts -q -p no:cacheprovider -k "desktop or voxcpm or lemo or baze"
 
-      - name: install.ps1 parses
+      - name: Installer scripts parse
         shell: pwsh
         run: |
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\install.ps1", [ref]$null, [ref]$errors) | Out-Null
-          if ($errors) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }
+          foreach ($file in "install.ps1", "installer/build.ps1", "installer/fetch-runtime.ps1") {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile("$PWD\$file", [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Error "${file}: $($_.Message)" }; exit 1 }
+          }
 
   setup:
     name: Publish AI Director Setup
@@ -95,12 +99,17 @@ jobs:
           $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ }
           if (-not $iscc) { choco install innosetup -y --no-progress }
 
-      - name: Build the Setup
+      - name: Build the Setup (with Python, Node.js, ffmpeg and Git inside)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}   # GitHub API lookups for the Python and Git downloads
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File installer\build.ps1 -Branch main
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Copy-Item "installer\Output\AI Director Setup.exe" "AI-Director-Setup.exe"
+          $mb = [math]::Round((Get-Item "AI-Director-Setup.exe").Length / 1MB)
+          "SETUP_MB=$mb" >> $env:GITHUB_ENV
+          "AI Director Setup: $mb MB" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Publish the release
         shell: pwsh
@@ -112,8 +121,8 @@ jobs:
           $notes = @"
           **Download ``AI-Director-Setup.exe`` below** and double-click it (no administrator rights needed).
 
-          It installs Git, Python, Node.js and ffmpeg if missing, downloads AI Director from ``main``, and puts it
-          on the desktop and in the Start menu. The first install takes several minutes.
+          About $env:SETUP_MB MB. Python, Node.js, ffmpeg and Git are inside, so nothing needs installing first. It downloads
+          AI Director from ``main`` (internet needed) and puts it on the desktop and in the Start menu. The first install takes a few minutes.
 
           Windows may say "Windows protected your PC" because the Setup isn't signed: click **More info**, then **Run anyway**.
 

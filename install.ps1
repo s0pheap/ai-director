@@ -15,6 +15,7 @@ param(
   [string]$Dir = "",
   [int]$WaitPid = 0,         # update: wait for the running app to close first
   [switch]$Relaunch,         # update: open the app again when done
+  [string]$Runtime = "",     # programs bundled in the Setup; default: <Dir>\..\runtime when it exists
   [switch]$NoShortcut,       # the Setup.exe makes its own shortcuts
   [switch]$PauseOnError      # the Setup.exe: keep the window open so the error can be read
 )
@@ -35,10 +36,19 @@ function Find-Command($name) {
     Select-Object -First 1
 }
 function Have($name) { [bool](Find-Command $name) }
+# Programs that came inside AI Director Setup (<install folder>\runtime): always first on PATH.
+$RuntimePaths = @()
+function Use-Runtime($root) {
+  if (-not (Test-Path $root)) { return }
+  $script:RuntimePaths = @("python", "node", "ffmpeg\bin", "git\cmd", "git\bin") |
+    ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ }
+  Update-SessionPath
+  if ($script:RuntimePaths) { Write-Host "Using the programs that came with AI Director: $root" }
+}
 function Update-SessionPath {
   $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
   $user = [Environment]::GetEnvironmentVariable("Path", "User")
-  $env:Path = "$machine;$user"
+  $env:Path = (@($script:RuntimePaths) + "$machine;$user") -join ";"
 }
 function Add-UserPath($folder) {
   $user = [Environment]::GetEnvironmentVariable("Path", "User")
@@ -109,8 +119,13 @@ $Report = [System.Collections.ArrayList]@()
 function Note($name, $state, $detail) { [void]$Report.Add([pscustomobject]@{ Name = $name; State = $state; Detail = $detail }) }
 
 # $check: scriptblock that is true when the program works. Tries winget, then the direct download.
-function Install-Missing($label, $check, $wingetId, $needFor) {
-  if (& $check) { Note $label "ok" "already installed"; return $true }
+function Install-Missing($label, $check, $wingetId, $needFor, $command) {
+  if (& $check) {
+    $src = (Find-Command $command).Source
+    $bundled = $Runtime -and $src -and $src.StartsWith($Runtime, [StringComparison]::OrdinalIgnoreCase)
+    Note $label "ok" $(if ($bundled) { "included with AI Director" } else { "already installed ($src)" })
+    return $true
+  }
   Write-Host "$label is not installed: installing it..." -ForegroundColor Yellow
   $why = @()
   if (Have winget) {
@@ -153,6 +168,8 @@ try {
   if (-not $Dir) {
     if (Test-Path (Join-Path $PSScriptRoot "desktop\__main__.py")) { $Dir = $PSScriptRoot } else { $Dir = Join-Path $HOME "OpenMontage" }
   }
+  if (-not $Runtime) { $Runtime = Join-Path (Split-Path $Dir) "runtime" }
+  Use-Runtime $Runtime
 
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   Step "Internet"
@@ -163,10 +180,10 @@ try {
   }
 
   Step "Programs this app needs"
-  $git = Install-Missing "Git" { Have git } "Git.Git" "downloading the code"
-  $pyOk = Install-Missing "Python" { Test-PythonOk } "Python.Python.3.12" "running the app (it is a Python app)"
-  $node = Install-Missing "Node.js" { (Have node) -and (Have npm) } "OpenJS.NodeJS.LTS" "the app page and rendering videos (Remotion)"
-  $null = Install-Missing "ffmpeg" { Have ffmpeg } "Gyan.FFmpeg" "making videos (audio/video processing)"
+  $git = Install-Missing "Git" { Have git } "Git.Git" "downloading the code" git
+  $pyOk = Install-Missing "Python" { Test-PythonOk } "Python.Python.3.12" "running the app (it is a Python app)" python
+  $node = Install-Missing "Node.js" { (Have node) -and (Have npm) } "OpenJS.NodeJS.LTS" "the app page and rendering videos (Remotion)" node
+  $null = Install-Missing "ffmpeg" { Have ffmpeg } "Gyan.FFmpeg" "making videos (audio/video processing)" ffmpeg
   if (-not $git) { throw "Git is not installed, so the code cannot be downloaded. See the MISSING line below." }
   if (-not $pyOk) { throw "Python 3.10+ is not installed, so the app cannot run. See the MISSING line below." }
 
@@ -198,7 +215,10 @@ try {
   if (-not (Test-Path $py)) {
     $known = @("$env:LOCALAPPDATA\Programs\Python\Python312\python.exe", "$env:ProgramFiles\Python312\python.exe") |
       Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (Test-PythonOk) { & (Find-Command python).Source -m venv .venv }
+    $bundled = Join-Path $Runtime "python\python.exe"
+    # the bundled Python already has the app's packages: the venv sees them, pip only adds what is new
+    if (Test-Path $bundled) { & $bundled -m venv --system-site-packages .venv }
+    elseif (Test-PythonOk) { & (Find-Command python).Source -m venv .venv }
     elseif ($known) { & $known -m venv .venv }
     elseif (Have py) { & (Find-Command py).Source -3 -m venv .venv }
     else { throw "Python 3.10+ is not installed. Install it from $($Manual['Python']), then run AI Director Setup again." }

@@ -122,3 +122,4 @@ gfpgan/
 desktop/ui/dist/
 installer/Output/
 installer/voice/
+installer/runtime/

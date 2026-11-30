@@ -31,5 +31,29 @@ def _state_dir() -> Path:
 
 
 STATE_DIR = _state_dir()
+
+# Programs that came inside AI Director Setup: <install folder>\runtime next to the code in
+# <install folder>\app (override with OPENMONTAGE_RUNTIME). Put first on PATH so the app and
+# everything it starts (Claude Code, ffmpeg, Remotion, git for updates) use them.
+RUNTIME_PARTS = ("python", "node", "ffmpeg/bin", "git/cmd", "git/bin")
+
+
+def runtime_dir() -> Path:
+    override = os.environ.get("OPENMONTAGE_RUNTIME", "").strip()
+    return Path(override).expanduser() if override else REPO_ROOT.parent / "runtime"
+
+
+def use_runtime(root: Path | None = None, env: "os._Environ[str] | dict[str, str] | None" = None) -> list[str]:
+    """Prepend the bundled program folders that exist to PATH. Returns the ones added."""
+    root = runtime_dir() if root is None else root
+    env = os.environ if env is None else env
+    found = [str(root / part) for part in RUNTIME_PARTS if (root / part).is_dir()]
+    if found:
+        rest = [p for p in env.get("PATH", "").split(os.pathsep) if p and p not in found]
+        env["PATH"] = os.pathsep.join(found + rest)
+    return found
+
+
+use_runtime()
 DEFAULT_PORT = 4760
 MCP_SERVER_NAME = "openmontage"

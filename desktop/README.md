@@ -8,12 +8,16 @@ pick a look, and approve each step. It runs on your PC; nothing is hosted for an
 **Easiest:** download **[AI-Director-Setup.exe](https://github.com/s0pheap/OpenMontage/releases/latest/download/AI-Director-Setup.exe)**
 (GitHub builds it on every push to `main`: `.github/workflows/desktop.yml`) and double-click it. If Windows says
 "Windows protected your PC" (the Setup isn't signed): **More info > Run anyway**. It needs no administrator
-rights. A window shows the install; it takes several minutes the first time. It:
+rights. It is about 240 MB: Python 3.12 (with the app's packages), Node.js, ffmpeg and Git are inside, so
+the PC needs nothing installed first (they go in `%LOCALAPPDATA%\Programs\AI Director\runtime`; the app
+puts them first on its PATH). A window shows the install; it takes a few minutes. It:
 
-- installs what's missing with winget: Git, Python 3.12, Node.js, ffmpeg
-- downloads the code into `%LOCALAPPDATA%\Programs\AI Director\app`
+- downloads the code into `%LOCALAPPDATA%\Programs\AI Director\app` (internet needed; updates stay small)
 - installs the Python packages, builds the app page, installs Remotion and the Lemo-Opuscar style library
 - puts **AI Director** on the desktop and in the Start menu
+- ends with a summary of what is OK, added or missing; if it fails, it says what went wrong and what to
+  install, keeps the window open, and writes `%LOCALAPPDATA%\OpenMontageDesktop\install.log`. No
+  shortcut is left behind for an app that did not install: run the Setup again, it continues.
 
 **Without the Setup:** from a copy of this repo, run
 `powershell -ExecutionPolicy Bypass -File install.ps1` (same steps; the code stays where it is).
@@ -46,7 +50,14 @@ the downloaded code, your saved keys and settings (default: keep them).
 ```powershell
 winget install --id JRSoftware.InnoSetup -e --scope user     # once
 powershell -ExecutionPolicy Bypass -File installer\build.ps1     # the Setup installs the code from main
+powershell -ExecutionPolicy Bypass -File installer\build.ps1 -NoRuntime   # small Setup without the programs
 ```
+
+`installer\fetch-runtime.ps1` (run by `build.ps1`) downloads the programs into `installer\runtime`
+(kept out of git) and installs the app's Python packages into that Python; `-RefreshRuntime` downloads
+them again. Installed copies pick up new Python packages through the Update button (pip adds them);
+GitHub rebuilds the Setup whenever
+`requirements*.txt`, `desktop/`, `installer/` or `install.ps1` change on `main`.
 
 Building it yourself puts the team voice clip in (from `installer\voice\reference.wav`); the GitHub
 release never has it, because release downloads of a public repo are public.
