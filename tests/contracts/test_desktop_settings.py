@@ -177,3 +177,11 @@ def test_settings_routes(tmp_path, monkeypatch):
     assert client.get("/api/setup").json()["ready"] is True
     assert client.post("/api/window/show", headers=h).json() == {"ok": False}
     assert os.environ.get("BAZE_API_KEY") != "zz-secret-value-9876"  # the app process never loads keys
+
+
+def test_opuscar_is_required(tmp_path, monkeypatch):
+    from desktop import setup
+
+    monkeypatch.setattr(setup, "opuscar_home", lambda state=None: tmp_path / "missing")
+    found = {c.id: c for c in setup.checks(tmp_path)}
+    assert found["opuscar"].needed and not found["opuscar"].ok and found["git"].needed

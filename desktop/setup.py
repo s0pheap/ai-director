@@ -135,12 +135,14 @@ def checks(state_dir: Path | None = None) -> list[Check]:
 
     home = opuscar_home(state_dir)
     ready = (home / "node_modules" / "playwright-core").is_dir()
-    out.append(Check("opuscar", "styles", "Lemo-Opuscar style library (optional)", ready,
-                     str(home) if home.is_dir() else "not installed",
-                     "Clone the library and install its packages (needs Git's sh).", needed=False,
-                     action="opuscar_install" if shutil.which("git") and find_sh() else ""))
-    out.append(Check("git", "engine", "Git", bool(shutil.which("git")), shutil.which("git") or "not found",
-                     "Install Git (updates, Lemo-Opuscar).", needed=False, action="install_git"))
+    git, sh = shutil.which("git"), find_sh()
+    detail = (str(home) if ready else f"{home}: packages not installed" if home.is_dir() else "not installed")
+    out.append(Check("opuscar", "styles", "Lemo-Opuscar style library", ready, detail,
+                     "Clone the library and install its packages." if git and sh and node
+                     else "Install Git and Node.js first (Lemo-Opuscar needs both).",
+                     action="opuscar_install" if git and sh and node else ""))
+    out.append(Check("git", "engine", "Git", bool(git), git or "not found",
+                     "Install Git (needed for Lemo-Opuscar and updates).", action="install_git"))
     return out
 
 

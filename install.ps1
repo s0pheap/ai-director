@@ -56,6 +56,24 @@ if (Have npm) {
   if ($LASTEXITCODE -ne 0) { Write-Host "npm install failed: the app's Setup page can retry it." -ForegroundColor Yellow }
 } else { Write-Host "Node.js not found: install it from the app's Setup page." -ForegroundColor Yellow }
 
+Step "Lemo-Opuscar style library"
+$opuscar = if ($env:LEMO_OPUSCAR_HOME) { $env:LEMO_OPUSCAR_HOME } else { Join-Path $HOME "lemo-opuscar" }
+$sh = (Get-Command sh -ErrorAction SilentlyContinue).Source
+if (-not $sh) { $sh = @("$env:ProgramFiles\Git\bin\sh.exe", "$env:LOCALAPPDATA\Programs\Git\bin\sh.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1 }
+if (-not (Have git) -or -not (Have npm) -or -not $sh) {
+  Write-Host "Lemo-Opuscar needs Git and Node.js: install them (the app's Setup page can), then run this again." -ForegroundColor Yellow
+} else {
+  if (Test-Path (Join-Path $opuscar ".git")) { git -C $opuscar pull --ff-only }
+  else { git clone https://github.com/lemomo-ai/lemo-opuscar $opuscar }
+  if ($LASTEXITCODE -ne 0) { Write-Host "Getting Lemo-Opuscar failed: the app's Setup page can retry it." -ForegroundColor Yellow }
+  else {
+    Push-Location $opuscar
+    & $sh plugin/skills/lemo-opuscar/scripts/setup.sh deps
+    if ($LASTEXITCODE -ne 0) { Write-Host "Lemo-Opuscar setup failed: the app's Setup page can retry it." -ForegroundColor Yellow }
+    Pop-Location
+  }
+}
+
 Step "Desktop shortcut"
 $launcher = Join-Path $Dir "Start OpenMontage.cmd"
 $shell = New-Object -ComObject WScript.Shell
