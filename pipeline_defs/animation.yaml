@@ -130,8 +130,10 @@ stages:
       - script
     optional_tools:
       - transcriber
+      - baze_script_review
     tools_available:
       - transcriber
+      - baze_script_review
     checkpoint_required: true
     human_approval_default: true
     review_focus:
@@ -187,6 +189,7 @@ stages:
       - atlas_3d
       - fal_3d
       - blender_world
+      - lemo_opuscar_render
       - music_gen
       - fal_elevenlabs_music
     tools_available:
@@ -201,6 +204,7 @@ stages:
       - atlas_3d
       - fal_3d
       - blender_world
+      - lemo_opuscar_render
       - music_gen
       - fal_elevenlabs_music
     checkpoint_required: true
@@ -260,6 +264,7 @@ stages:
     tools_available:
       - video_compose
       - hyperframes_compose
+      - lemo_opuscar_render
       - audio_mixer
       - video_stitch
     checkpoint_required: true

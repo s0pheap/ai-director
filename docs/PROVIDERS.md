@@ -170,6 +170,28 @@ stable contract for them at the time of this update.
 
 ## Cloud Providers
 
+### BAZE API Gateway (Mindlogic) — many image, text and voice models, one key
+
+> **Best if you want one key for many image models plus a second-opinion script editor.** BAZE serves GPT Image, Gemini / Nano Banana, Seedream, FLUX, Ideogram, Recraft, Qwen and others for images, and GPT, Gemini, Claude, Qwen and others for text. OpenMontage uses it as a provider only; the coding agent keeps its own model.
+
+**Tools unlocked:** `baze_image` (image generation and edits, via `image_selector`), `baze_tts` (Google Gemini TTS via `tts_selector`: 30 voices, plain-language `instructions`, two-speaker dialogue, sound tags such as `<laugh>`), `baze_script_review` (review or polish a narration draft so it sounds natural)
+**Env var:** `BAZE_API_KEY` (optional `BAZE_BASE_URL`)
+
+#### Setup
+
+1. In BAZE, open API Gateway and create a key. It is shown once.
+2. Add to `.env`: `BAZE_API_KEY=...`
+3. Check it: `baze_image` with `operation: "list_models"` lists the image models your organisation has enabled. Disabled models return 403.
+
+#### Pricing
+
+BAZE bills credits per model at a daily exchange rate, so `estimate_cost` returns `quote_required`. Each response's billing block (`cost_usd`) records the actual charge. Examples from BAZE's docs: `gpt-image-2` about 41 credits per image, `gemini-nano-banana-2.1` about 37, `fal-ai/fast-sdxl` and `z-image-turbo` about 5. `gemini-3.8-flash-tts` costs 10 credits per 10k input tokens and 180 per 10k output tokens. The rate limit is 120 requests per minute per member.
+
+#### Notes
+
+- Drafts and prompts you send go to Mindlogic's servers and the upstream model provider. Check BAZE's data-security policy before sending client material.
+- `baze_script_review` is advisory. The agent decides which changes to keep, and it never fact-checks.
+
 ### xAI — Grok Image + Video
 
 > **Best if you want one provider for image edits and reference-conditioned short video.** Grok covers both image generation/editing and video generation under one key.

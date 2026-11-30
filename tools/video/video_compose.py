@@ -1570,6 +1570,38 @@ class VideoCompose(BaseTool):
 
         return None
 
+    def _render_via_opuscar(self, inputs: dict[str, Any], edit_decisions: dict[str, Any]) -> ToolResult:
+        """Delegate a Lemo-Opuscar page to lemo_opuscar_render (skills/creative/lemo-opuscar.md).
+
+        The film is a project-local page (index.html with window.render(t)),
+        named by edit_decisions.opuscar.project_dir or bespoke.entry.
+        """
+        from tools.video.lemo_opuscar_render import LemoOpuscarRender
+
+        opuscar = edit_decisions.get("opuscar") or {}
+        entry = opuscar.get("project_dir") or (edit_decisions.get("bespoke") or {}).get("entry")
+        if not entry:
+            return ToolResult(
+                success=False,
+                error=(
+                    "render_runtime='opuscar' needs edit_decisions.opuscar.project_dir "
+                    "(the folder holding the film's index.html)."
+                ),
+            )
+        project_dir = Path(entry)
+        if project_dir.name == "index.html":
+            project_dir = project_dir.parent
+        return LemoOpuscarRender().execute({
+            "operation": "render",
+            "project_dir": str(project_dir),
+            "audio_path": inputs.get("audio_path") or opuscar.get("audio_path"),
+            "output_path": inputs.get("output_path", "renders/output.mp4"),
+            "fps": opuscar.get("fps", 24),
+            "size": opuscar.get("size"),
+            "grain": opuscar.get("grain", 2),
+            "workers": opuscar.get("workers", 3),
+        })
+
     def _render(self, inputs: dict[str, Any]) -> ToolResult:
         """High-level render: assemble edit decisions + asset manifest into final video.
 
@@ -1607,20 +1639,23 @@ class VideoCompose(BaseTool):
                     "it MUST be locked at proposal stage (proposal_packet."
                     "production_plan.render_runtime) and carried forward through "
                     "edit_decisions.render_runtime. Valid values: 'remotion', "
-                    "'hyperframes', 'ffmpeg'. Re-run the proposal stage with an "
-                    "explicit runtime choice — do NOT default this field."
+                    "'hyperframes', 'ffmpeg', 'opuscar'. Re-run the proposal stage "
+                    "with an explicit runtime choice — do NOT default this field."
                 ),
             )
 
-        if render_runtime not in {"remotion", "hyperframes", "ffmpeg"}:
+        if render_runtime not in {"remotion", "hyperframes", "ffmpeg", "opuscar"}:
             return ToolResult(
                 success=False,
                 error=(
                     f"Unknown render_runtime {render_runtime!r}. "
-                    f"Valid values: remotion, hyperframes, ffmpeg. "
+                    f"Valid values: remotion, hyperframes, ffmpeg, opuscar. "
                     f"render_runtime must be set at proposal stage."
                 ),
             )
+
+        if render_runtime == "opuscar":
+            return self._render_via_opuscar(inputs, edit_decisions)
 
         # --- Atelier (bespoke) mode -------------------------------------
         # Hand-authored, project-local Remotion composition. Deliberately

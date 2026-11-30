@@ -649,6 +649,7 @@ Tool rules:
 | `minimalist-diagram` | Technical deep-dives, architecture |
 | `anime-ghibli` | Narrative animations, nature-themed stories, emotional storytelling, fantasy visuals |
 | `ink-sketch` (Ink Theater) | Hand-drawn ink-on-white doodle animation; a character that draws itself, walks, dances; contraption explainers. **Style id, not a YAML playbook** — there is no `styles/ink-sketch.yaml`; route through `skills/creative/ink-theater.md` |
+| Lemo-Opuscar styles (external) | ~99 code-made film looks (chalkboard, neon tubes, watercolor, LiDAR survey, …) from the separately installed Lemo-Opuscar library. **Not YAML playbooks**; route through `skills/creative/lemo-opuscar.md` and `lemo_opuscar_render` (`list_styles`) |
 
 The YAML playbooks are the files in `styles/`; `list_playbooks()` in `styles/playbook_loader.py` is the authoritative list.
 
@@ -659,6 +660,10 @@ For physical-product ads, launch films, or promos with generated shots of a spec
 ### Hand-drawn "doodle" animation → Ink Theater / Ink Puppet
 
 For any brief that wants a **hand-drawn ink doodle** look — "a sketch that comes to life", "a pencil / stick figure that walks or dances", "a little character that acts out the idea", whiteboard-doodle explainers — use the **Ink Theater** engine + **Ink Puppet** mocap system (`skills/creative/ink-theater.md`, `ink-theater/README.md`). It is a **style + reusable engine, not a new pipeline**: illustration / contraption pieces run on the `animation` pipeline; a mocap character (draws itself → walks / dances / waves via `InkPuppet.choreograph([...])`) runs on `character-animation`. Cross-tool entry points: **`/ink-art`** (create a vector doodle from scratch) and **`/animated-drawing`** (animate a *supplied* drawing with mocap — raster; `skills/creative/animated-drawing.md`). Never hand-tune character motion — the agent only chooses named mocap clips.
+
+### Named film styles → Lemo-Opuscar (external library)
+
+When the user names a Lemo-Opuscar style ("make it in the Chalkboard / Neon Tubes / watercolor style"), names a style saved in `~/lemo-my-styles/`, or wants a code-made film look no playbook covers, read **`skills/creative/lemo-opuscar.md`** before anything else. It is a **style system plus an engine, not a pipeline**. Run it on the `animation` pipeline with `render_runtime: "opuscar"`, through the `lemo_opuscar_render` tool (`doctor` → `list_styles` / `style_info` → `tts` / `stills` / `mix` / `events` / `readcheck` → `render`). The library is installed **outside this repo** (`$LEMO_OPUSCAR_HOME`, default `~/lemo-opuscar`). Its docs are CC BY-NC with permission to use them for your own films: read them in place, never copy them into the repo. If the tool is UNAVAILABLE, show its install instructions instead of imitating a style from memory.
 
 ## Layer Map
 

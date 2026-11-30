@@ -324,6 +324,8 @@ Load via `styles/playbook_loader.py`: `load_playbook("clean-professional")`. `li
 
 `ink-sketch` (Ink Theater) is a **style id** handled by `creative/ink-theater.md` and the `ink-theater/` engine, not a YAML playbook.
 
+Lemo-Opuscar styles (~99 code-made film looks from an **external** library at `$LEMO_OPUSCAR_HOME`) are handled by `creative/lemo-opuscar.md` and the `lemo_opuscar_render` tool (`render_runtime: "opuscar"`), not YAML playbooks. Their docs are read in place, never copied into this repo.
+
 ## Installed Agent Skills (Layer 3)
 
 All agent skills live in `.agents/skills/` and are managed via `npx skills add`.

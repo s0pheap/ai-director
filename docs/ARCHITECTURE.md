@@ -77,6 +77,7 @@ OpenMontage/
 ├── remotion-composer/      # Node.js/React — Remotion video composition renderer
 ├── backlot/                # Local living-storyboard board (FastAPI + SSE) that watches projects/
 ├── ink-theater/            # Hand-drawn ink animation engine + Ink Puppet mocap (JS, HyperFrames runtime)
+│                           # (Lemo-Opuscar styles: external install at $LEMO_OPUSCAR_HOME, bridged by tools/video/lemo_opuscar_render.py)
 ├── scripts/                # Dev scripts: atelier scaffolds, Backlot simulators, provider smoke runs
 ├── tests/                  # Contract tests, QA integration tests, eval harness
 ├── docs/                   # Best-practices guides, session handoffs, audits

@@ -70,7 +70,7 @@ class CompositionValidator(BaseTool):
             },
             "render_runtime": {
                 "type": "string",
-                "enum": ["remotion", "hyperframes", "ffmpeg"],
+                "enum": ["remotion", "hyperframes", "ffmpeg", "opuscar"],
                 "description": (
                     "Which runtime will consume this composition. Drives the "
                     "default asset root: remotion→remotion-composer/public, "

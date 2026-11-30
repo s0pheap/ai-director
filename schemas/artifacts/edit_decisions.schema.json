@@ -201,7 +201,7 @@
     },
     "render_runtime": {
       "type": "string",
-      "enum": ["remotion", "hyperframes", "ffmpeg"],
+      "enum": ["remotion", "hyperframes", "ffmpeg", "opuscar"],
       "description": "Locked at proposal stage — technical runtime that realizes renderer_family. Edit MUST carry this forward unchanged unless a logged render_runtime_selection decision overrides it."
     },
     "composition_mode": {
@@ -223,6 +223,21 @@
         "crf": { "type": "integer", "minimum": 0, "maximum": 51 },
         "concurrency": { "type": "integer", "minimum": 1 }
       }
+    },
+    "opuscar": {
+      "type": "object",
+      "description": "Required when render_runtime='opuscar'. The project-local Lemo-Opuscar page rendered by lemo_opuscar_render. See skills/creative/lemo-opuscar.md.",
+      "required": ["project_dir", "style"],
+      "properties": {
+        "project_dir": { "type": "string", "description": "Folder holding the film's index.html (window.READY / render(t) / DUR contract)." },
+        "style": { "type": "string", "description": "Lemo-Opuscar style slug (styles/<slug>/STYLE.md in the external library), or a user style from ~/lemo-my-styles." },
+        "audio_path": { "type": "string", "description": "Final mix WAV; muxed and mastered to -14 LUFS by the library's mux.sh." },
+        "fps": { "type": "integer", "minimum": 1, "maximum": 120 },
+        "size": { "type": "string", "pattern": "^[0-9]+x[0-9]+$" },
+        "grain": { "type": "number", "minimum": 0 },
+        "workers": { "type": "integer", "minimum": 1, "maximum": 6 }
+      },
+      "additionalProperties": false
     },
     "slideshow_risk_score": {
       "type": "object",
