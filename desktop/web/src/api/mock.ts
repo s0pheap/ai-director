@@ -47,6 +47,12 @@ const COFFEE_SCENES = [
 ];
 
 function board(id: string, title: string, pipeline: string, done: number, scenes: SceneCard[], extra: Partial<Board> = {}): Board {
+  let t = 0; // scenes play back to back
+  for (const sc of scenes) {
+    sc.start_seconds = t;
+    t += sc.duration_seconds || 0;
+    sc.end_seconds = t;
+  }
   return {
     project_id: id, title, pipeline: { pipeline_type: pipeline, stages: STAGES.map((n) => ({ name: n, gated: GATED.has(n), produces: [n] })), known: true },
     style_playbook: null, series: null, created_at: new Date((now - 86400) * 1000).toISOString(), has_marker: true,
@@ -248,16 +254,17 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
       const p = b;
       if (c === "state") return { id: p, busy: entry(p).busy, meta: {} };
       if (c === "events") return (events[p] || []).filter((e) => e.n > Number(url.searchParams.get("after") || 0));
-      if (c === "pending") return pending[p] || [];
+      if (c === "pending") return structuredClone(pending[p] || []);
       if (c === "board") {
         if (!boards[p]) throw fail(404, `unknown project: ${p}`);
-        return boards[p];
+        return structuredClone(boards[p]);
       }
     }
-    if (a === "library") return library;
+    if (a === "library") return structuredClone(library);
     if (a === "settings") return { ...settings, app };
-    if (a === "setup") return setup;
-    if (a === "tools") return tools;
+    // copies, so React sees a new object after a write (like JSON from the real server)
+    if (a === "setup") return structuredClone(setup);
+    if (a === "tools") return structuredClone(tools);
   }
   if (method === "POST") {
     if (a === "projects" && c === "send") {
