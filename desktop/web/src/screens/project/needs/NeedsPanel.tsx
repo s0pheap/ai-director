@@ -9,7 +9,7 @@ import { api, errorText, urls } from "../../../api/client";
 import { useLive } from "../../../api/live";
 import type { CardAnswer, CheckpointCard, PendingCard, PermissionCard, QuestionCard } from "../../../api/types";
 import { useApp } from "../../../app/store";
-import { Badge, Button, Frame, Icon, IconButton, ago, label, money, useToast } from "../../../ui";
+import { Badge, Button, Frame, Icon, IconButton, ago, label, useToast } from "../../../ui";
 import type { IconName } from "../../../ui";
 import "./needs.css";
 
@@ -138,18 +138,11 @@ function Permission({ card, onAnswer }: { card: PermissionCard; onAnswer: Answer
   const name = toolName(card.tool_name);
   const what = k.what || (card.input != null ? JSON.stringify(card.input) : "");
   return (
-    <Shell icon={k.paid ? "coin" : "shield"} kind={<>{k.paid ? "Paid step" : "Permission"} · {name}</>} created={card.created} hot={!!k.risk}>
+    <Shell icon="shield" kind={<>Permission · {name}</>} created={card.created} hot={!!k.risk}>
       <h3 className="needs-title">{k.title || `Allow ${name}?`}</h3>
       {k.why && <p className="needs-text"><span className="needs-said">The agent says</span> {k.why}</p>}
       {what && <code className="needs-code">{what}{k.cut ? "\n… (shortened)" : ""}</code>}
       {k.risk && <div className="needs-risk"><Icon name="shield" size={13} />{k.risk}. It asks every time.</div>}
-      {k.paid && (
-        <div className="needs-cost">
-          <Icon name="coin" size={13} />
-          {k.cost_estimate_usd != null ? `About ${money(k.cost_estimate_usd)}` : k.cost_note || "Paid: the price is known after the call"}
-          {k.cost_estimate_usd != null && k.cost_note ? <span className="needs-cost-note"> · {k.cost_note}</span> : null}
-        </div>
-      )}
       <div className="needs-acts">
         <Button size="sm" variant="primary" onClick={() => onAnswer(card, { decision: "allow" })}>Allow once</Button>
         {k.can_always && (
@@ -223,9 +216,6 @@ function Checkpoint({ card, onAnswer, project, hasStoryboard }: { card: Checkpoi
         <div className="needs-files">
           {files.map((f) => <span key={f} className="needs-file" title={f}><Icon name="folder" size={12} />{base(f)}</span>)}
         </div>
-      )}
-      {card.cost_estimate_usd != null && (
-        <div className="needs-cost"><Icon name="coin" size={13} />Next steps cost about {money(card.cost_estimate_usd)}</div>
       )}
       <textarea
         ref={box}

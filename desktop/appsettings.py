@@ -1,4 +1,4 @@
-"""The app's own settings (not provider keys): model, budget, limits, how long cards wait.
+"""The app's own settings (not provider keys): model, limits, how long cards wait.
 
     <state>/app.json
 
@@ -18,8 +18,6 @@ from desktop import STATE_DIR
 FIELDS: dict[str, tuple[Any, str, float | None, float | None, str, str]] = {
     "model": ("", "text", None, None, "Claude model",
               "Alias or id for every turn (sonnet, opus, haiku…). Empty: Claude Code's default."),
-    "budget_usd": (5.0, "number", 0, 500, "Budget per turn (USD)",
-                   "Claude Code stops a turn that spends more on Claude itself. 0 = no cap. Tool costs are separate."),
     "timeout_min": (360, "number", 5, 24 * 60, "Longest turn (minutes)", "A turn running longer is stopped."),
     "stall_min": (15, "number", 1, 600, "Stall limit (minutes)", "Stopped when nothing happens for this long."),
     "stall_tool_min": (90, "number", 1, 24 * 60, "Stall limit while a tool runs (minutes)",
@@ -77,7 +75,7 @@ def describe() -> list[dict[str, Any]]:
 def limits(app: dict[str, Any]):
     from desktop.runner import Limits
 
-    return Limits(budget_usd=app["budget_usd"] or None, timeout_s=int(app["timeout_min"] * 60),
+    return Limits(budget_usd=None, timeout_s=int(app["timeout_min"] * 60),
                   stall_s=int(app["stall_min"] * 60), stall_tool_s=int(app["stall_tool_min"] * 60))
 
 

@@ -90,14 +90,14 @@ def test_export_and_import_env(tmp_path):
 
 
 def test_appsettings_defaults_bounds_and_bad_file(tmp_path):
-    assert appsettings.load(tmp_path)["budget_usd"] == 5.0
+    assert "budget_usd" not in appsettings.load(tmp_path)
     (tmp_path / "app.json").write_text("{broken", encoding="utf-8")
     assert appsettings.load(tmp_path)["stall_min"] == 15
-    saved = appsettings.save({"budget_usd": 9999, "model": "sonnet; rm -rf"}, tmp_path)
-    assert saved["budget_usd"] == 500 and saved["model"] == "" and "backlot" not in saved
+    saved = appsettings.save({"timeout_min": 99999, "model": "sonnet; rm -rf"}, tmp_path)
+    assert "budget_usd" not in saved and saved["timeout_min"] == 24 * 60 and saved["model"] == "" and "backlot" not in saved
     with pytest.raises(ValueError):
         appsettings.save({"nope": 1}, tmp_path)
-    limits = appsettings.limits(appsettings.save({"budget_usd": 0, "timeout_min": 10}, tmp_path))
+    limits = appsettings.limits(appsettings.save({"timeout_min": 10}, tmp_path))
     assert limits.budget_usd is None and limits.timeout_s == 600
     assert appsettings.server_env(saved)["DESKTOP_PERSON_WAIT_S"] == "600"
 
@@ -167,10 +167,10 @@ def test_settings_routes(tmp_path, monkeypatch):
     assert client.post("/api/settings/check", json={"key": "PATH"}, headers=h).status_code == 400
     assert client.post("/api/setup/run", json={"action": "calc"}, headers=h).status_code == 400
 
-    r = client.post("/api/settings/app", json={"budget_usd": 2, "model": "haiku"}, headers=h)
-    assert r.json()["app"]["budget_usd"] == 2
+    r = client.post("/api/settings/app", json={"timeout_min": 20, "model": "haiku"}, headers=h)
+    assert r.json()["app"]["timeout_min"] == 20
     last = FakeWorker.applied[-1]
-    assert last["model"] == "haiku" and last["limits"].budget_usd == 2
+    assert last["model"] == "haiku" and last["limits"].budget_usd is None and last["limits"].timeout_s == 1200
 
     tools = client.get("/api/tools").json()
     assert tools["unlocks"]["BAZE_API_KEY"] == [{"name": "baze_image", "available": False}] and tools["total"] == 1

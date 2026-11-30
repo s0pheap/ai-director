@@ -170,7 +170,7 @@ let library: Library = {
   sync: { running: false, last: { added: 0, errors: [], synced: now - 3600 } },
 };
 
-let app: AppSettings = { model: "", budget_usd: 5, timeout_min: 360, stall_min: 15, stall_tool_min: 90, person_wait_min: 10, checkpoint_wait_min: 30 };
+let app: AppSettings = { model: "", timeout_min: 360, stall_min: 15, stall_tool_min: 90, person_wait_min: 10, checkpoint_wait_min: 30 };
 const settings: Settings = {
   sections: [
     { title: "BAZE API Gateway", help: "Images, script review and Gemini voices through one key. https://docs.mindlogic.ai", fields: [{ key: "BAZE_API_KEY", default: "", help: "Your BAZE key.", kind: "secret", optional: false, links: [] }] },
@@ -183,7 +183,6 @@ const settings: Settings = {
   status: { BAZE_API_KEY: { set: true, hint: "…9f2a" }, ELEVENLABS_API_KEY: { set: true, hint: "…71c0" }, MINIMAX_REGION: { set: true, value: "global" } },
   app, app_fields: [
     { name: "model", default: "", kind: "text", min: null, max: null, label: "Claude model", help: "Alias or id for every turn (sonnet, opus, haiku…). Empty: Claude Code's default." },
-    { name: "budget_usd", default: 5, kind: "number", min: 0, max: 500, label: "Budget per turn (USD)", help: "Claude Code stops a turn that spends more on Claude itself. 0 = no cap." },
     { name: "timeout_min", default: 360, kind: "number", min: 5, max: 1440, label: "Longest turn (minutes)", help: "A turn running longer is stopped." },
     { name: "stall_min", default: 15, kind: "number", min: 1, max: 600, label: "Stall limit (minutes)", help: "Stopped when nothing happens for this long." },
     { name: "stall_tool_min", default: 90, kind: "number", min: 1, max: 1440, label: "Stall limit while a tool runs (minutes)", help: "A render can be quiet for a long time." },

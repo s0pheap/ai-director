@@ -10,7 +10,6 @@ export interface AuthStatus {
 
 export interface AppSettings {
   model: string;
-  budget_usd: number;
   timeout_min: number;
   stall_min: number;
   stall_tool_min: number;

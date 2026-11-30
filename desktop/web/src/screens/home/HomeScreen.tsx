@@ -7,7 +7,7 @@ import type { KeyboardEvent } from "react";
 import { urls } from "../../api/client";
 import { slugFor, useApp } from "../../app/store";
 import type { Draft, ProjectItem } from "../../app/store";
-import { Button, Dot, Frame, Icon, IconButton, Segmented, ago, label, money } from "../../ui";
+import { Button, Dot, Frame, Icon, IconButton, Segmented, ago, label } from "../../ui";
 import "./home.css";
 
 type Format = Draft["format"];
@@ -27,7 +27,7 @@ const FORMATS: { id: Format; label: string }[] = [
 ];
 
 export function HomeScreen() {
-  const { go, projects, ready, draft, setDraft, status } = useApp();
+  const { go, projects, ready, draft, setDraft } = useApp();
   const [text, setText] = useState(draft?.text ?? "");
   const [pipeline, setPipeline] = useState(draft?.pipeline ?? "Anything");
   const [format, setFormat] = useState<Format>(draft?.format ?? "16:9");
@@ -53,7 +53,6 @@ export function HomeScreen() {
     }
   };
   const kind = KINDS.find((k) => k.id === pipeline) ?? KINDS[0];
-  const budget = status?.app.budget_usd;
 
   return (
     <div className="home">
@@ -66,7 +65,6 @@ export function HomeScreen() {
             {ready ? (
               <>
                 <span><Icon name="sparkle" size={13} />You pick the look next</span>
-                {budget ? <span className="home-bar-end">Budget {money(budget, 0)} per turn</span> : null}
               </>
             ) : (
               <span className="home-bar-warn">

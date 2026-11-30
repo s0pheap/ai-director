@@ -78,7 +78,7 @@ FRESH_NOTE = ("(Note from the app: the earlier conversation for this project cou
 
 @dataclass
 class Limits:
-    budget_usd: float | None = 5.0      # Claude Code's own --max-budget-usd, per turn (None: no cap)
+    budget_usd: float | None = None     # Claude Code's own --max-budget-usd, per turn (None: no cap)
     timeout_s: int = 6 * 3600
     stall_s: int = 15 * 60             # no output at all
     stall_tool_s: int = 90 * 60        # no output while a tool call is open (a render)

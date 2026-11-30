@@ -7,13 +7,12 @@ import { useLive } from "../../api/live";
 import type { Board } from "../../api/types";
 import { useApp } from "../../app/store";
 import type { ProjectTab } from "../../app/store";
-import { Pill, Spinner, Tabs, label, money } from "../../ui";
+import { Pill, Spinner, Tabs, label } from "../../ui";
 import { StudioTab } from "./studio/StudioTab";
 import { NeedsPanel } from "./needs/NeedsPanel";
 import { StoryboardTab } from "./board/StoryboardTab";
 import { ScriptTab } from "./board/ScriptTab";
 import { MediaTab } from "./board/MediaTab";
-import { CostTab } from "./board/CostTab";
 
 /** Every tab and the Needs-you panel get exactly these props. */
 export interface TabProps {
@@ -36,7 +35,6 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
   const item = projects.find((p) => p.id === project);
   const title = board?.title || item?.title || project;
   const stages = (board?.stages || []).filter((s) => !s.undeclared);
-  const spent = board?.cost?.total_spent_usd;
   const styleId = board?.style_playbook || board?.storyboard?.style_playbook || "";
   const style = styleId ? `${styleId.startsWith("lemo:") ? "Lemo-Opuscar · " : ""}${label(styleId.replace(/^(lemo|om):/, ""))} look` : "";
   const props: TabProps = { project, board, reloadBoard };
@@ -45,7 +43,6 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
     { id: "storyboard", label: "Storyboard" },
     { id: "script", label: "Script" },
     { id: "media", label: "Media" },
-    { id: "cost", label: "Cost" },
   ];
 
   return (
@@ -58,7 +55,6 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
             {board && board.pipeline.pipeline_type !== "unknown" && <span>{label(board.pipeline.pipeline_type)}</span>}
             {style && <span>{style}</span>}
             {board?.storyboard?.total_duration_seconds ? <span>{Math.round(board.storyboard.total_duration_seconds)} s</span> : null}
-            {spent != null && <span>{money(spent)} spent</span>}
           </div>
           {stages.length > 0 && (
             <div className="rail" aria-label="Pipeline stages">
@@ -77,7 +73,6 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
           {loaded && tab === "storyboard" && <StoryboardTab {...props} />}
           {loaded && tab === "script" && <ScriptTab {...props} />}
           {loaded && tab === "media" && <MediaTab {...props} />}
-          {loaded && tab === "cost" && <CostTab {...props} />}
         </div>
       </section>
       <aside className="proj-needs" aria-label="Needs you">

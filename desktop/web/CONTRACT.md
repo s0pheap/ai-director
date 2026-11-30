@@ -10,7 +10,7 @@ builds it, the server falls back to `desktop/ui/index.html` when it is missing).
 | Owner   | Folder (only edit here)                                   | Screens |
 |---------|-----------------------------------------------------------|---------|
 | studio  | `src/screens/project/studio/`, `src/screens/project/needs/` | Studio tab (chat, tool rows, composer, stop), Needs-you column (question / permission / checkpoint cards) |
-| board   | `src/screens/project/board/`                              | Storyboard, Script, Media, Cost tabs |
+| board   | `src/screens/project/board/`                              | Storyboard, Script, Media tabs |
 | look    | `src/screens/home/`, `src/screens/look/`                  | Home (prompt + recent projects), Pick a look (`mode="pick"`), Style library (`mode="browse"`) |
 | setup   | `src/screens/setup/`, `src/screens/settings/`             | Setup checklist, Settings (keys, app limits, tools, theme) |
 
@@ -50,11 +50,11 @@ Keep each placeholder's exported component name and props exactly.
   picked for the first message. Tool rows: name without the `mcp__openmontage__` prefix, short input
   summary, result folded open on click, error in `--bad`.
 - **Needs you:** `api.pending(p)` and `api.answer(p, id, CardAnswer)`; refresh on `useLive(p, ["cards"])`.
-  Question: options as buttons + free text. Permission: show `card` (title, why, what, paid, cost),
+  Question: options as buttons + free text. Permission: show `card` (title, why, what),
   Allow once / Always (when `can_always`) / Deny with an optional note. Checkpoint: stage, summary,
   decisions, artifact thumbnails (`urls.thumb`), Approve / Ask for changes (note).
 - **Board tabs:** everything from `board` (`storyboard.scenes` with `visual`, `takes`, `generating`,
-  `audio`; `artifacts.script`; `media.renders`; `cost`). Media from `urls.media` / `urls.thumb`.
+  `audio`; `artifacts.script`; `media.renders`). Media from `urls.media` / `urls.thumb`.
 - **Home:** prompt box + chips (`Draft.pipeline`, `Draft.format`); Send stores the draft with
   `setDraft({ text, pipeline, format, project: slugFor(text, projects.map(p => p.id)) })` and goes to
   `{ view: "look" }`. Below: recent projects from `useApp().projects` (poster via `urls.thumb`).

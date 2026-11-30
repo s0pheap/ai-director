@@ -7,7 +7,7 @@
 //   #/                      home: the prompt
 //   #/look                  pick a look for the draft (Home sends you here)
 //   #/library               the style library (browse)
-//   #/p/<project>/<tab>     a project; tab = studio | storyboard | script | media | cost
+//   #/p/<project>/<tab>     a project; tab = studio | storyboard | script | media
 //   #/setup  #/settings
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
@@ -16,7 +16,7 @@ import { api } from "../api/client";
 import { useLive } from "../api/live";
 import type { BoardSummary, Busy, Setup, Status } from "../api/types";
 
-export type ProjectTab = "studio" | "storyboard" | "script" | "media" | "cost";
+export type ProjectTab = "studio" | "storyboard" | "script" | "media";
 export type Route =
   | { view: "home" }
   | { view: "look" }
@@ -25,7 +25,7 @@ export type Route =
   | { view: "settings" }
   | { view: "project"; project: string; tab: ProjectTab };
 
-const TABS: ProjectTab[] = ["studio", "storyboard", "script", "media", "cost"];
+const TABS: ProjectTab[] = ["studio", "storyboard", "script", "media"];
 
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);

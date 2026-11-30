@@ -1,9 +1,9 @@
-// OWNER: agent "board". Small pieces shared by the Storyboard, Script, Media and Cost tabs.
+// OWNER: agent "board". Small pieces shared by the Storyboard, Script and Media tabs.
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { urls } from "../../../api/client";
 import type { Asset } from "../../../api/types";
-import { Icon, IconButton, clock, money } from "../../../ui";
+import { Icon, IconButton, clock } from "../../../ui";
 import type { IconName } from "../../../ui";
 import "./board.css";
 
@@ -89,7 +89,6 @@ export function assetFacts(a: Asset): [string, ReactNode][] {
     ["Provider", a.provider],
     ["Model", a.model],
     ["Tool", a.source_tool],
-    ["Cost", a.cost_usd != null ? money(a.cost_usd, a.cost_usd > 0 && a.cost_usd < 0.01 ? 3 : 2) : null],
     ["Size", a.resolution],
     ["Length", a.duration_seconds != null ? clock(a.duration_seconds) : null],
     ["Quality", a.quality_score != null ? `${Math.round(a.quality_score * (a.quality_score <= 1 ? 100 : 1))} / 100` : null],

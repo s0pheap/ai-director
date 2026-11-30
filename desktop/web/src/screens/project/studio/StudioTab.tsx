@@ -9,7 +9,7 @@ import { api, errorText } from "../../../api/client";
 import { useLive } from "../../../api/live";
 import type { Busy, ChatEvent, PickedLook, TurnStatus } from "../../../api/types";
 import { useApp } from "../../../app/store";
-import { Button, Icon, IconButton, Pill, Spinner, money, useToast } from "../../../ui";
+import { Button, Icon, IconButton, Pill, Spinner, useToast } from "../../../ui";
 import { Markdown } from "./markdown";
 import "./studio.css";
 
@@ -40,7 +40,6 @@ const LOOK_SOURCE: Record<string, string> = {
 // what you typed but did not send yet, per project (kept while you look at other tabs)
 const drafts = new Map<string, string>();
 
-const usd = (v: number) => money(v, v > 0 && v < 0.01 ? 3 : 2);
 
 function buildRows(events: ChatEvent[]): Row[] {
   const rows: Row[] = [];
@@ -71,9 +70,8 @@ function buildRows(events: ChatEvent[]): Row[] {
       }
       case "status": {
         if (LIVE.includes(e.status)) break;
-        const cost = e.cost_usd != null ? ` · ${usd(e.cost_usd)} this turn` : "";
         const tone = e.status === "done" ? "ok" : e.status === "cancelled" || e.status === "interrupted" ? "muted" : "bad";
-        rows.push({ t: "line", key, end: true, tone, text: `${ENDED[e.status] || e.status}${cost}${e.error ? `: ${e.error}` : ""}` });
+        rows.push({ t: "line", key, end: true, tone, text: `${ENDED[e.status] || e.status}${e.error ? `: ${e.error}` : ""}` });
         agentRun = false;
         break;
       }

@@ -27,9 +27,6 @@
 .needs-code { display: block; background: var(--well); border-radius: var(--r); padding: 7px 9px; font: var(--fs-xs)/1.45 var(--mono); color: var(--ink-2); margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow-y: auto; }
 .needs-risk { display: flex; gap: 6px; align-items: flex-start; color: var(--bad); font-size: var(--fs-sm); margin: 0 0 10px; }
 .needs-risk .icon { width: 13px; height: 13px; margin-top: 2px; }
-.needs-cost { display: flex; gap: 6px; align-items: center; font-size: var(--fs-sm); font-weight: 600; color: var(--warn); margin: 0 0 10px; }
-.needs-cost .icon { width: 13px; height: 13px; }
-.needs-cost-note { font-weight: 400; color: var(--muted); }
 .needs-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .needs-note { margin: 0 0 10px; min-height: 0; font-size: var(--fs-sm); padding: 6px 10px; }
 .needs-acts + .needs-note { margin: 8px 0 0; }
