@@ -1,0 +1,165 @@
+"""OpenMontage Desktop server (prototype): chat, cards and the Backlot board in one page.
+
+Binds 127.0.0.1 only and rejects other Host headers (same rule as Backlot).
+"""
+
+from __future__ import annotations
+
+import threading
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+
+from desktop import REPO_ROOT, STATE_DIR
+from desktop.runner import PROJECT_ID, Limits, ProjectSession, Worker, auth_status
+
+UI_DIR = Path(__file__).resolve().parent / "ui"
+
+
+class Registry:
+    def __init__(self, state_root: Path, worker: Worker):
+        self.state_root = state_root
+        self.worker = worker
+        self._sessions: dict[str, ProjectSession] = {}
+        self._lock = threading.Lock()
+
+    def get(self, project: str) -> ProjectSession:
+        if not PROJECT_ID.match(project):
+            raise HTTPException(400, "project id: lowercase letters, digits and dashes, 2-63 chars")
+        with self._lock:
+            if project not in self._sessions:
+                self._sessions[project] = ProjectSession(project, self.state_root)
+            return self._sessions[project]
+
+    def projects(self) -> list[dict[str, Any]]:
+        names: set[str] = set()
+        sessions = self.state_root / "sessions"
+        if sessions.is_dir():
+            names |= {p.name for p in sessions.iterdir() if p.is_dir()}
+        projects_dir = REPO_ROOT / "projects"
+        if projects_dir.is_dir():
+            names |= {p.name for p in projects_dir.iterdir() if p.is_dir() and PROJECT_ID.match(p.name)}
+        out = []
+        for name in sorted(names):
+            session = self.get(name)
+            meta = session.meta()
+            out.append({"id": name, "busy": self.worker.busy(name), "has_session": bool(meta.get("started")),
+                        "pending": len(session.inbox.pending()),
+                        "has_files": (projects_dir / name).is_dir()})
+        return out
+
+
+def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, model: str | None = None,
+               limits: Limits | None = None, worker: Worker | None = None) -> FastAPI:
+    worker = worker or Worker(Path(state_root), limits=limits, model=model)
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        yield
+        worker.shutdown()  # stop a running turn (and everything it started) when the app closes
+
+    app = FastAPI(title="OpenMontage Desktop", lifespan=lifespan)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    @app.middleware("http")
+    async def same_app_only(request, call_next):
+        # Writes must carry a custom header. A web page on another site can't send one without a
+        # CORS preflight, which this server never approves, so it can't press buttons here.
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-openmontage") != "1":
+            return JSONResponse({"detail": "missing X-OpenMontage header"}, status_code=403)
+        return await call_next(request)
+
+    registry = Registry(Path(state_root), worker)
+    app.state.worker = worker
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(UI_DIR / "index.html")
+
+    @app.get("/api/status")
+    def status() -> dict[str, Any]:
+        return {"auth": auth_status(), "backlot_url": backlot_url}
+
+    @app.get("/api/projects")
+    def projects() -> list[dict[str, Any]]:
+        return registry.projects()
+
+    @app.get("/api/projects/{project}/state")
+    def state(project: str) -> dict[str, Any]:
+        session = registry.get(project)
+        return {"id": project, "busy": worker.busy(project), "meta": session.meta()}
+
+    @app.get("/api/projects/{project}/events")
+    def events(project: str, after: int = 0) -> list[dict[str, Any]]:
+        return registry.get(project).events(after)
+
+    @app.get("/api/projects/{project}/pending")
+    def pending(project: str) -> list[dict[str, Any]]:
+        return registry.get(project).inbox.pending()
+
+    @app.post("/api/projects/{project}/send")
+    def send(project: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        session = registry.get(project)
+        auth = auth_status(worker.claude)
+        if auth["loggedIn"] is False:  # None (couldn't tell) lets the turn run and report
+            raise HTTPException(409, auth["message"])
+        try:
+            turn = worker.submit(session, str(body.get("text") or ""))
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"ok": True, "turn": turn.id}
+
+    @app.post("/api/projects/{project}/stop")
+    def stop(project: str) -> dict[str, Any]:
+        registry.get(project)
+        return {"stopped": worker.cancel(project)}
+
+    @app.post("/api/projects/{project}/answer/{request_id}")
+    def answer(project: str, request_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        session = registry.get(project)
+        request = session.inbox.get(request_id)
+        if request is None:
+            raise HTTPException(404, "no such open request")
+        notes = body.get("notes")
+        if notes is not None and (not isinstance(notes, str) or len(notes) > 2000):
+            raise HTTPException(400, "notes must be text, at most 2000 characters")
+        kind = request.get("kind")
+        if kind == "question":
+            text = body.get("text")
+            if not isinstance(text, str) or not text.strip() or len(text) > 2000:
+                raise HTTPException(400, "an answer must be text, 1-2000 characters")
+            clean = {"text": text.strip()}
+        elif kind == "permission":
+            decision = body.get("decision")
+            if decision not in ("allow", "always", "deny"):
+                raise HTTPException(400, "decision must be allow, always or deny")
+            if decision == "always" and not (request.get("card") or {}).get("can_always"):
+                raise HTTPException(400, "this can only be allowed once")
+            clean = {"decision": decision, "notes": (notes or "")[:500]}
+        elif kind == "checkpoint":
+            status = body.get("status")
+            if status not in ("approved", "approved_with_changes", "changes_requested"):
+                raise HTTPException(400, "status must be approved, approved_with_changes or changes_requested")
+            if status != "approved" and not (notes or "").strip():
+                raise HTTPException(400, "say what to change")
+            clean = {"status": status, "notes": notes or ""}
+        else:
+            raise HTTPException(400, "unknown request")
+        if not session.inbox.answer(request_id, clean):
+            raise HTTPException(409, "already answered, or nobody is waiting any more")
+        return {"ok": True}
+
+    @app.get("/api/projects/{project}/approvals")
+    def approvals(project: str) -> dict[str, Any]:
+        return {"rules": registry.get(project).approvals.rules()}
+
+    @app.delete("/api/projects/{project}/approvals")
+    def reset_approvals(project: str) -> dict[str, Any]:
+        registry.get(project).approvals.forget()
+        return {"ok": True}
+
+    return app

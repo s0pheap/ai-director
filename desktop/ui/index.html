@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMontage Desktop</title>
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --line: #e3e0d9; --text: #1d1c1a; --muted: #6d6a63;
+  --accent: #c2541b; --accent-text: #ffffff; --ok: #2f7d4f; --warn: #a66a00; --bad: #b3261e;
+  --user: #f1e7dc; --tool: #f2f1ee; --card: #fff8ec; --card-line: #ecd3a8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151413; --panel: #1e1d1b; --line: #33312d; --text: #eeebe5; --muted: #9b978e;
+    --accent: #e0703a; --accent-text: #151413; --ok: #5fbf85; --warn: #e0a83a; --bad: #ef6b62;
+    --user: #33281f; --tool: #252421; --card: #2b251b; --card-line: #5a4627;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151413; --panel: #1e1d1b; --line: #33312d; --text: #eeebe5; --muted: #9b978e;
+  --accent: #e0703a; --accent-text: #151413; --ok: #5fbf85; --warn: #e0a83a; --bad: #ef6b62;
+  --user: #33281f; --tool: #252421; --card: #2b251b; --card-line: #5a4627;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: grid; grid-template-columns: 230px 1fr; grid-template-rows: 44px 1fr; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 15px; margin: 0; font-weight: 650; }
+#auth { margin-left: auto; font-size: 12px; color: var(--muted); }
+#auth.bad { color: var(--bad); font-weight: 600; }
+aside { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px; }
+aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 4px 0 8px; }
+.proj { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.proj:hover { background: var(--tool); }
+.proj.on { background: var(--user); font-weight: 600; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.running { background: var(--ok); } .dot.queued { background: var(--warn); }
+.badge { margin-left: auto; background: var(--accent); color: var(--accent-text); border-radius: 9px; font-size: 11px; padding: 0 6px; }
+#newproj { display: flex; gap: 4px; margin-top: 10px; }
+input, textarea, button { font: inherit; color: inherit; }
+input, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+button { background: var(--tool); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+main { display: grid; grid-template-rows: auto 1fr auto auto; min-height: 0; min-width: 0; }
+#bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+#bar .title { font-weight: 650; }
+#status { font-size: 12px; color: var(--muted); }
+#bar .right { margin-left: auto; display: flex; gap: 6px; }
+#split { display: grid; grid-template-columns: 1fr; min-height: 0; }
+#split.board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#log { overflow-y: auto; padding: 16px; min-width: 0; }
+#boardframe { border: 0; border-left: 1px solid var(--line); width: 100%; height: 100%; background: var(--panel); display: none; }
+#split.board #boardframe { display: block; }
+.msg { max-width: 820px; margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user { background: var(--user); padding: 8px 12px; border-radius: 10px; margin-left: auto; width: fit-content; max-width: 80%; }
+.msg.agent { padding: 2px 0; }
+.tool { font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--muted); background: var(--tool);
+  border-radius: 6px; padding: 4px 8px; margin: 0 0 6px; max-width: 820px; overflow-wrap: anywhere; }
+.tool.err { color: var(--bad); }
+.tool summary { cursor: pointer; }
+.tool pre { margin: 4px 0 0; white-space: pre-wrap; max-height: 240px; overflow: auto; }
+.st { font-size: 12px; color: var(--muted); margin: 6px 0 12px; }
+.st.failed, .st.stalled, .st.timed_out, .st.over_budget, .st.rate_limited, .st.interrupted { color: var(--bad); }
+.msg.sub { color: var(--muted); font-size: 13px; border-left: 2px solid var(--line); padding-left: 8px; }
+.st.done { color: var(--ok); }
+#cards { padding: 0 16px; max-height: 45vh; overflow-y: auto; }
+.card { background: var(--card); border: 1px solid var(--card-line); border-radius: 10px; padding: 12px 14px; margin: 10px 0; max-width: 820px; }
+.card h3 { margin: 0 0 4px; font-size: 14px; }
+.card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.card code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Consolas, monospace;
+  background: var(--tool); padding: 6px 8px; border-radius: 6px; margin: 6px 0; }
+.card .risk { color: var(--bad); font-weight: 600; font-size: 12px; }
+.card .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.card .opt { text-align: left; white-space: normal; }
+.card .opt small { display: block; color: var(--muted); }
+.card ul { margin: 4px 0; padding-left: 18px; }
+#composer { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+#composer textarea { resize: none; height: 60px; }
+#empty { color: var(--muted); padding: 40px 16px; text-align: center; }
+@media (max-width: 760px) {
+  body { grid-template-columns: 1fr; grid-template-rows: 44px auto 1fr; }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); max-height: 30vh; }
+  #split.board { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  #boardframe { border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<header><h1>OpenMontage Desktop</h1><span id="auth">Checking Claude Code…</span></header>
+<aside>
+  <h2>Projects</h2>
+  <div id="projects"></div>
+  <form id="newproj"><input id="newid" placeholder="new-project-id" pattern="[a-z0-9][a-z0-9-]{1,62}" required><button>Add</button></form>
+</aside>
+<main>
+  <div id="bar">
+    <span class="title" id="ptitle">No project</span><span id="status"></span>
+    <div class="right">
+      <button id="boardbtn" title="Show the Backlot board">Board</button>
+      <button id="rulesbtn" title="Forget every 'always allow' for this project">Reset approvals</button>
+      <button id="stopbtn" disabled>Stop</button>
+    </div>
+  </div>
+  <div id="split"><div id="log"><div id="empty">Pick a project or add one, then tell the agent what to make.</div></div><iframe id="boardframe" title="Backlot"></iframe></div>
+  <div id="cards"></div>
+  <form id="composer"><textarea id="text" placeholder="Message the agent… (Ctrl+Enter to send)" disabled></textarea><button class="primary" id="sendbtn" disabled>Send</button></form>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const H = { "Content-Type": "application/json", "X-OpenMontage": "1" };
+let project = null, after = 0, backlot = null, busy = null, polling = false;
+const answered = new Set();
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+}
+const post = (path, data) => api(path, { method: "POST", headers: H, body: JSON.stringify(data || {}) });
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid != null) n.append(kid);
+  return n;
+}
+const short = (v, n = 160) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s && s.length > n ? s.slice(0, n) + "…" : s; };
+
+async function loadStatus() {
+  try {
+    const s = await api("/api/status");
+    backlot = s.backlot_url;
+    $("boardbtn").style.display = backlot ? "" : "none";
+    const a = s.auth;
+    $("auth").textContent = a.loggedIn ? `Claude Code signed in${a.authMethod ? " (" + a.authMethod + ")" : ""}` : a.message;
+    $("auth").className = a.loggedIn === false ? "bad" : "";
+  } catch (e) { $("auth").textContent = "App server not reachable"; $("auth").className = "bad"; }
+}
+
+async function loadProjects() {
+  const list = await api("/api/projects").catch(() => []);
+  const box = $("projects"); box.replaceChildren();
+  for (const p of list) {
+    box.append(el("div", { class: "proj" + (p.id === project ? " on" : ""), onclick: () => select(p.id) },
+      el("span", { class: "dot " + (p.busy || "") }), p.id, p.pending ? el("span", { class: "badge" }, String(p.pending)) : null));
+  }
+  if (!list.length) box.append(el("div", { class: "st" }, "No projects yet."));
+}
+
+function select(id) {
+  project = id; after = 0; answered.clear();
+  $("ptitle").textContent = id; $("log").replaceChildren(); $("cards").replaceChildren();
+  $("text").disabled = $("sendbtn").disabled = false;
+  if (backlot && $("split").classList.contains("board")) $("boardframe").src = backlot;
+  loadProjects(); tick();
+}
+
+const STATUS_WORDS = { queued: "Waiting for the worker…", preparing: "Preparing tools…", running: "Working…",
+  done: "Done", failed: "Failed", cancelled: "Stopped", stalled: "Stalled", timed_out: "Timed out",
+  over_budget: "Budget reached", interrupted: "Interrupted", rate_limited: "Usage limit reached" };
+
+function render(e) {
+  const log = $("log");
+  if (e.kind === "user") log.append(el("div", { class: "msg user" }, e.text));
+  else if (e.kind === "text") log.append(el("div", { class: "msg agent" + (e.sub ? " sub" : "") }, e.text));
+  else if (e.kind === "notice") log.append(el("div", { class: "st" }, e.text));
+  else if (e.kind === "tool") {
+    const name = (e.name || "").replace(/^mcp__openmontage__/, "◆ ");
+    const d = el("details", { class: "tool", id: "t-" + e.id }, el("summary", {}, `${name}  ${short(e.input?.command || e.input?.file_path || e.input, 140) || ""}`),
+      el("pre", {}, JSON.stringify(e.input, null, 1)));
+    log.append(d);
+  } else if (e.kind === "tool_result") {
+    const d = document.getElementById("t-" + e.id);
+    if (d) { d.append(el("pre", {}, e.text || "(no output)")); if (e.is_error) d.classList.add("err"); }
+  } else if (e.kind === "status") {
+    if (["queued", "running", "preparing"].includes(e.status)) return;
+    const cost = e.cost_usd != null ? ` · $${Number(e.cost_usd).toFixed(3)}` : "";
+    log.append(el("div", { class: "st " + e.status }, `${STATUS_WORDS[e.status] || e.status}${cost}${e.error ? " — " + e.error : ""}`));
+  } else if (e.kind === "session" && e.mcp && e.mcp.openmontage !== "connected") {
+    log.append(el("div", { class: "st failed" }, `OpenMontage tools: ${e.mcp.openmontage || "missing"}`));
+  }
+}
+
+function answer(id, data) {
+  const c = document.getElementById("c-" + id);
+  c?.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  post(`/api/projects/${project}/answer/${id}`, data)
+    .then(() => { answered.add(id); c?.remove(); })
+    .catch((err) => { c?.querySelectorAll("button").forEach((b) => (b.disabled = false)); alert(err.message); });
+}
+
+function card(r) {
+  const c = el("div", { class: "card", id: "c-" + r.id });
+  if (r.kind === "question") {
+    c.append(el("div", { class: "k" }, "Question"), el("h3", {}, r.question));
+    if (r.context) c.append(el("div", { class: "st" }, r.context));
+    const row = el("div", { class: "row" });
+    for (const o of r.options || []) row.append(el("button", { class: "opt", onclick: () => answer(r.id, { text: o.label }) },
+      o.label, o.description ? el("small", {}, o.description) : null));
+    c.append(row);
+    const own = el("input", { placeholder: "Or type your own answer and press Enter" });
+    own.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && own.value.trim()) answer(r.id, { text: own.value.trim() }); });
+    c.append(el("div", { class: "row" }, own));
+  } else if (r.kind === "permission") {
+    const k = r.card || {};
+    c.append(el("div", { class: "k" }, "Permission · " + (r.tool_name || "")), el("h3", {}, k.title || "Allow this?"));
+    if (k.risk) c.append(el("div", { class: "risk" }, "⚠ " + k.risk + " — asks every time"));
+    if (k.paid) c.append(el("div", { class: "risk" }, k.cost_estimate_usd != null ? `Costs about $${Number(k.cost_estimate_usd).toFixed(2)}` : (k.cost_note || "Paid provider: the price is known after the call")));
+    if (k.why) c.append(el("div", { class: "st" }, "The agent says: " + k.why));
+    c.append(el("code", {}, (k.what || JSON.stringify(r.input)) + (k.cut ? "
+… (cut, longer than shown)" : "")));
+    const note = el("input", { placeholder: "Optional note to the agent if you refuse" });
+    const row = el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => answer(r.id, { decision: "allow" }) }, "Allow once"),
+      k.can_always ? el("button", { title: "Remembers: " + k.always_covers, onclick: () => answer(r.id, { decision: "always" }) }, "Always allow " + short(k.always_covers, 40)) : null,
+      el("button", { onclick: () => answer(r.id, { decision: "deny", notes: note.value }) }, "Refuse"));
+    c.append(row, el("div", { class: "row" }, note));
+  } else if (r.kind === "checkpoint") {
+    c.append(el("div", { class: "k" }, "Checkpoint"), el("h3", {}, "Stage: " + r.stage), el("div", { class: "msg" }, r.summary));
+    if (r.cost_estimate_usd != null) c.append(el("div", {}, `Estimated cost: $${Number(r.cost_estimate_usd).toFixed(2)}`));
+    for (const [label, items] of [["Decisions", r.decisions], ["Artifacts", r.artifacts]])
+      if (items?.length) c.append(el("div", { class: "k" }, label), el("ul", {}, ...items.map((x) => el("li", {}, x))));
+    const notes = el("textarea", { placeholder: "Notes or changes (optional)", rows: "2" });
+    c.append(notes, el("div", { class: "row" },
+      el("button", { class: "primary", onclick: () => answer(r.id, { status: notes.value.trim() ? "approved_with_changes" : "approved", notes: notes.value }) }, "Approve"),
+      el("button", { onclick: () => { if (!notes.value.trim()) { notes.focus(); notes.placeholder = "Say what to change"; return; } answer(r.id, { status: "changes_requested", notes: notes.value }); } }, "Request changes")));
+  }
+  return c;
+}
+
+async function tick() {
+  if (!project || polling) return;
+  polling = true;
+  const id = project;
+  try {
+    const [events, pending, state] = await Promise.all([
+      api(`/api/projects/${id}/events?after=${after}`), api(`/api/projects/${id}/pending`), api(`/api/projects/${id}/state`)]);
+    if (id !== project) return;
+    $("empty")?.remove();
+    const log = $("log"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    for (const e of events) { render(e); after = Math.max(after, e.n); }
+    if (events.length && atEnd) log.scrollTop = log.scrollHeight;
+    const open = new Set(pending.map((r) => r.id));
+    for (const c of [...$("cards").children]) if (!open.has(c.id.slice(2))) c.remove();
+    for (const r of pending) if (!answered.has(r.id) && !document.getElementById("c-" + r.id)) $("cards").append(card(r));
+    busy = state.busy;
+    $("status").textContent = busy ? STATUS_WORDS[busy] || busy : "";
+    $("stopbtn").disabled = !busy; $("sendbtn").disabled = !!busy;
+  } catch (e) { $("status").textContent = e.message; }
+  finally { polling = false; }
+}
+
+$("composer").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || !project) return;
+  try { await post(`/api/projects/${project}/send`, { text }); $("text").value = ""; tick(); }
+  catch (e) { alert(e.message); }
+});
+$("text").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) $("composer").requestSubmit(); });
+$("stopbtn").onclick = () => post(`/api/projects/${project}/stop`).then(tick);
+$("rulesbtn").onclick = () => project && confirm("Forget every 'always allow' for this project?") &&
+  api(`/api/projects/${project}/approvals`, { method: "DELETE", headers: H });
+$("boardbtn").onclick = () => { const s = $("split"); s.classList.toggle("board"); if (s.classList.contains("board") && !$("boardframe").src) $("boardframe").src = backlot; };
+$("newproj").addEventListener("submit", (ev) => { ev.preventDefault(); const id = $("newid").value.trim(); if (id) { $("newid").value = ""; select(id); } });
+
+loadStatus(); loadProjects();
+setInterval(tick, 1000); setInterval(loadProjects, 5000); setInterval(loadStatus, 60000);
+</script>
+</body>
+</html>
