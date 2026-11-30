@@ -8,7 +8,7 @@
 ; No administrator rights: everything is installed for this Windows user.
 
 #ifndef Branch
-  #define Branch "feat/desktop-runner"
+  #define Branch "main"
 #endif
 #ifndef Repo
   #define Repo "https://github.com/s0pheap/OpenMontage.git"

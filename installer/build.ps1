@@ -1,14 +1,13 @@
 # Builds installer\Output\AI Director Setup.exe with Inno Setup 6.
 #
-#   powershell -ExecutionPolicy Bypass -File installer\build.ps1                 # code from feat/desktop-runner
-#   powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Branch main    # once the app is on main
+#   powershell -ExecutionPolicy Bypass -File installer\build.ps1                 # code from main
 #
 # The team voice clip (3-15 s of clean speech, .wav) goes into the Setup when it is at
 # installer\voice\reference.wav (kept out of git: the repo is public) or given with -VoiceClip <path>.
 # Teammates' Lab voice narration then clones that voice.
 #
 # Needs Inno Setup 6 (free): winget install --id JRSoftware.InnoSetup -e --scope user
-param([string]$Branch = "feat/desktop-runner", [string]$VoiceClip = "")
+param([string]$Branch = "main", [string]$VoiceClip = "")
 $ErrorActionPreference = "Stop"
 
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
