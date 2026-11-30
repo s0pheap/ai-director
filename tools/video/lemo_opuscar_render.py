@@ -73,6 +73,8 @@ def load_styles(lib: Path) -> list[dict[str, Any]]:
     """Read every ``styles/<slug>/style.json`` into a compact catalog."""
     styles: list[dict[str, Any]] = []
     for meta in sorted((lib / "styles").glob("*/style.json")):
+        if meta.parent.name.startswith(("_", ".")):  # styles/_template is the library's blank, not a style
+            continue
         try:
             data = json.loads(meta.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):

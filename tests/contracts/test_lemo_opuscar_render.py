@@ -93,6 +93,9 @@ def test_registry_discovers_tool():
 
 
 def test_list_styles_reads_catalog_and_filters(fake_lib):
+    blank = fake_lib / "styles" / "_template"  # the library's blank style is not listed
+    blank.mkdir(parents=True)
+    (blank / "style.json").write_text(json.dumps({"slug": "my-style", "en": "My style"}), encoding="utf-8")
     tool = LemoOpuscarRender()
     all_styles = tool.execute({"operation": "list_styles"})
     assert all_styles.success
