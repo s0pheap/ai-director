@@ -5,6 +5,10 @@ Binds 127.0.0.1 only and rejects other Host headers (same rule as Backlot).
 
 from __future__ import annotations
 
+import os
+import shutil
+import stat
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -25,10 +29,26 @@ UI_DIR = Path(__file__).resolve().parent / "ui"
 DIST_DIR = UI_DIR / "dist"
 
 
+def _remove_tree(folder: Path) -> None:
+    """rmtree that also clears read-only files (Windows) and never follows a link out of the folder."""
+    def retry(func, path, _exc):
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+
+    if folder.is_symlink():
+        folder.unlink()
+    elif folder.is_dir():
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(folder, onexc=retry)
+        else:  # Python 3.10 / 3.11
+            shutil.rmtree(folder, onerror=retry)
+
+
 class Registry:
-    def __init__(self, state_root: Path, worker: Worker):
+    def __init__(self, state_root: Path, worker: Worker, projects_dir: Path | None = None):
         self.state_root = state_root
         self.worker = worker
+        self.projects_dir = projects_dir or REPO_ROOT / "projects"
         self._sessions: dict[str, ProjectSession] = {}
         self._lock = threading.Lock()
 
@@ -43,9 +63,9 @@ class Registry:
     def projects(self) -> list[dict[str, Any]]:
         names: set[str] = set()
         sessions = self.state_root / "sessions"
-        if sessions.is_dir():
-            names |= {p.name for p in sessions.iterdir() if p.is_dir()}
-        projects_dir = REPO_ROOT / "projects"
+        if sessions.is_dir():  # a chat that never started (only looked at) is not a project
+            names |= {p.name for p in sessions.iterdir() if p.is_dir() and (p / "events.jsonl").is_file()}
+        projects_dir = self.projects_dir
         if projects_dir.is_dir():
             names |= {p.name for p in projects_dir.iterdir() if p.is_dir() and PROJECT_ID.match(p.name)}
         out = []
@@ -56,6 +76,32 @@ class Registry:
                         "pending": len(session.inbox.pending()),
                         "has_files": (projects_dir / name).is_dir()})
         return out
+
+    def delete(self, project: str) -> dict[str, Any]:
+        """Remove a project from this PC: its folder under projects/ and the app's chat, cards and
+        approvals for it. Refused while a turn is queued or running for it."""
+        if not PROJECT_ID.match(project):
+            raise HTTPException(400, "project id: lowercase letters, digits and dashes, 2-63 chars")
+        if self.worker.busy(project):
+            raise HTTPException(409, "The agent is working on this project: stop it first, then delete.")
+        files = self.projects_dir / project
+        chat = self.state_root / "sessions" / project
+        if not files.exists() and not chat.exists():
+            raise HTTPException(404, f"unknown project: {project}")
+        with self._lock:
+            self._sessions.pop(project, None)
+            try:
+                _remove_tree(files)
+                _remove_tree(chat)
+            except OSError as exc:
+                raise HTTPException(409, f"Could not delete everything (a file may be open in another program): {exc}") from exc
+        try:
+            from backlot.server import _invalidate_summary
+
+            _invalidate_summary(project)
+        except Exception:  # noqa: BLE001 - only a cache
+            pass
+        return {"ok": True, "deleted": project}
 
 
 def create_app(state_root: Path = STATE_DIR, model: str | None = None,
@@ -119,6 +165,10 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
     @app.get("/api/projects")
     def projects() -> list[dict[str, Any]]:
         return registry.projects()
+
+    @app.delete("/api/projects/{project}")
+    def delete_project(project: str) -> dict[str, Any]:
+        return registry.delete(project)
 
     @app.get("/api/projects/{project}/state")
     def state(project: str) -> dict[str, Any]:

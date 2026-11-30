@@ -351,5 +351,13 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (a === "tools" && b === "refresh") return { ok: true };
   }
   if (method === "DELETE" && a === "projects" && c === "approvals") return { ok: true };
+  if (method === "DELETE" && a === "projects" && b && !c) {
+    if (entry(b).busy) throw fail(409, "The agent is working on this project: stop it first, then delete.");
+    entries = entries.filter((x) => x.id !== b);
+    delete boards[b];
+    delete events[b];
+    delete pending[b];
+    return { ok: true, deleted: b };
+  }
   throw fail(404, `mock: no route for ${method} ${url.pathname}`);
 }

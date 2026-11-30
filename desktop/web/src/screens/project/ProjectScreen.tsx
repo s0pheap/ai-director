@@ -2,12 +2,12 @@
 // Needs-you column. It loads the board once and on every file change, and hands it to the tabs.
 
 import { useCallback, useEffect, useState } from "react";
-import { api } from "../../api/client";
+import { api, errorText } from "../../api/client";
 import { useLive } from "../../api/live";
 import type { Board } from "../../api/types";
 import { useApp } from "../../app/store";
 import type { ProjectTab } from "../../app/store";
-import { Pill, Spinner, Tabs, label } from "../../ui";
+import { Button, Modal, Pill, Spinner, Tabs, label, useToast } from "../../ui";
 import { StudioTab } from "./studio/StudioTab";
 import { NeedsPanel } from "./needs/NeedsPanel";
 import { StoryboardTab } from "./board/StoryboardTab";
@@ -23,7 +23,11 @@ export interface TabProps {
 }
 
 export function ProjectScreen({ project, tab }: { project: string; tab: ProjectTab }) {
-  const { go, projects } = useApp();
+  const { go, projects, refreshProjects } = useApp();
+  const toast = useToast();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [board, setBoard] = useState<Board | null>(null);
   const [loaded, setLoaded] = useState(false); // first answer in: null now means "no files yet"
   const tick = useLive(project, ["files"], 4000, 30000);
@@ -38,6 +42,21 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
   const styleId = board?.style_playbook || board?.storyboard?.style_playbook || "";
   const style = styleId ? `${styleId.startsWith("lemo:") ? "Lemo-Opuscar · " : ""}${label(styleId.replace(/^(lemo|om):/, ""))} look` : "";
   const props: TabProps = { project, board, reloadBoard };
+  const remove = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await api.deleteProject(project);
+      setConfirmDelete(false);
+      refreshProjects();
+      toast(`Deleted “${title}”.`);
+      go({ view: "home" });
+    } catch (e) {
+      setDeleteError(errorText(e));
+    } finally {
+      setDeleting(false);
+    }
+  };
   const tabs: { id: ProjectTab; label: string; badge?: number }[] = [
     { id: "studio", label: "Studio" },
     { id: "storyboard", label: "Storyboard" },
@@ -49,7 +68,11 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
     <div className="proj">
       <section className="proj-centre">
         <header className="proj-head">
-          <h1>{title}</h1>
+          <div className="proj-title">
+            <h1>{title}</h1>
+            <Button size="sm" variant="ghost" icon="trash" onClick={() => { setDeleteError(null); setConfirmDelete(true); }}
+              title={item?.busy ? "Stop the agent first" : "Delete this project"}>Delete</Button>
+          </div>
           <div className="proj-meta">
             {item?.busy ? <Pill tone="ok">● {item.busy === "queued" ? "Queued" : item.busy === "preparing" ? "Preparing" : "Working"}</Pill> : null}
             {board && board.pipeline.pipeline_type !== "unknown" && <span>{label(board.pipeline.pipeline_type)}</span>}
@@ -78,6 +101,19 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
       <aside className="proj-needs" aria-label="Needs you">
         <NeedsPanel {...props} />
       </aside>
+      {confirmDelete && (
+        <Modal title="Delete this project?" onClose={() => !deleting && setConfirmDelete(false)} actions={<>
+          <Button variant="ghost" onClick={() => setConfirmDelete(false)} disabled={deleting}>Keep it</Button>
+          <Button variant="danger" icon="trash" busy={deleting} disabled={!!item?.busy} onClick={remove}>Delete for good</Button>
+        </>}>
+          <p className="muted">
+            “{title}” and everything in it go from this PC: its pictures, voice, music, renders and the chat with the agent.
+            This can't be undone. Copy any video you want to keep out of the Media tab first.
+          </p>
+          {item?.busy && <p className="field-error">The agent is working on this project. Stop it in the Studio tab first.</p>}
+          {deleteError && <p className="field-error">{deleteError}</p>}
+        </Modal>
+      )}
     </div>
   );
 }

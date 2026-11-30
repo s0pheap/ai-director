@@ -144,6 +144,8 @@ img, video { display: block; max-width: 100%; }
 .proj { display: grid; grid-template-columns: minmax(0, 1fr) var(--needs); height: 100%; }
 .proj-centre { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
 .proj-head { padding: 18px var(--pad) 0; }
+.proj-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.proj-title .btn { margin-top: 6px; }
 .proj-head h1 { font: 400 var(--fs-title)/1.1 var(--serif); margin: 0; letter-spacing: -0.01em; }
 .proj-meta { color: var(--muted); font-size: var(--fs-sm); margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 .proj-tabs { padding: 14px var(--pad) 0; }

@@ -74,6 +74,8 @@ export const api = {
   stop: (p: string) => post<{ stopped: boolean }>(`/api/projects/${enc(p)}/stop`),
   answer: (p: string, cardId: string, answer: CardAnswer) =>
     post<{ ok: true }>(`/api/projects/${enc(p)}/answer/${enc(cardId)}`, answer),
+  /** Remove the project from this PC: its files and its chat. Refused (409) while the agent works on it. */
+  deleteProject: (p: string) => call<{ ok: true; deleted: string }>("DELETE", `/api/projects/${enc(p)}`),
   forgetApprovals: (p: string) => call<{ ok: true }>("DELETE", `/api/projects/${enc(p)}/approvals`),
 
   // style library
