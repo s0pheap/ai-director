@@ -1,0 +1,71 @@
+# OpenMontage Desktop: install or update on this PC (Windows).
+#
+#   From a copy of the repo:   powershell -ExecutionPolicy Bypass -File install.ps1
+#   Fresh PC:                  powershell -ExecutionPolicy Bypass -File install.ps1 -Dir "$HOME\OpenMontage"
+#
+# It: gets (or updates) the code, creates .venv, installs the Python packages (plus the window and
+# tray packages), installs the Remotion packages when Node.js is there, and puts an "OpenMontage"
+# shortcut on the desktop. Claude Code, Node.js, ffmpeg and the provider keys are handled in the
+# app's Setup and Settings pages. Run it again to update.
+param(
+  [string]$Repo = "https://github.com/s0pheap/OpenMontage.git",
+  [string]$Branch = "",
+  [string]$Dir = ""
+)
+$ErrorActionPreference = "Stop"
+
+function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
+function Have($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
+
+if (-not $Dir) {
+  if (Test-Path (Join-Path $PSScriptRoot "desktop\__main__.py")) { $Dir = $PSScriptRoot } else { $Dir = Join-Path $HOME "OpenMontage" }
+}
+
+Step "Code in $Dir"
+if (Test-Path (Join-Path $Dir ".git")) {
+  if (Have git) {
+    Push-Location $Dir
+    $dirty = git status --porcelain --untracked-files=no
+    if ($dirty) { Write-Host "Local changes found: not updating the code (commit or stash them first)." -ForegroundColor Yellow }
+    else { git pull --ff-only; if ($LASTEXITCODE -ne 0) { Write-Host "Could not update (pull failed); keeping this version." -ForegroundColor Yellow } }
+    Pop-Location
+  }
+} else {
+  if (-not (Have git)) { throw "Git is needed to get the code: winget install --id Git.Git -e   (then run this again)" }
+  $cloneArgs = @("clone", $Repo, $Dir)
+  if ($Branch) { $cloneArgs = @("clone", "--branch", $Branch, $Repo, $Dir) }
+  git @cloneArgs
+  if ($LASTEXITCODE -ne 0) { throw "git clone failed" }
+}
+Set-Location $Dir
+
+Step "Python environment"
+$py = Join-Path $Dir ".venv\Scripts\python.exe"
+if (-not (Test-Path $py)) {
+  if (Have py) { py -3 -m venv .venv } elseif (Have python) { python -m venv .venv } else {
+    throw "Python 3.10+ is needed: winget install --id Python.Python.3.12 -e   (then run this again)" }
+  if ($LASTEXITCODE -ne 0) { throw "creating .venv failed" }
+}
+& $py -m pip install --upgrade pip --quiet
+& $py -m pip install -r requirements.txt -r requirements-desktop.txt
+if ($LASTEXITCODE -ne 0) { throw "pip install failed (see above)" }
+
+Step "Remotion packages"
+if (Have npm) {
+  Push-Location (Join-Path $Dir "remotion-composer"); npm install; Pop-Location
+  if ($LASTEXITCODE -ne 0) { Write-Host "npm install failed: the app's Setup page can retry it." -ForegroundColor Yellow }
+} else { Write-Host "Node.js not found: install it from the app's Setup page." -ForegroundColor Yellow }
+
+Step "Desktop shortcut"
+$launcher = Join-Path $Dir "Start OpenMontage.cmd"
+$shell = New-Object -ComObject WScript.Shell
+$link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath("Desktop")) "OpenMontage.lnk"))
+$link.TargetPath = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+$link.Arguments = "-NoProfile -WindowStyle Hidden -Command `"& '$py' -m desktop --window`""
+$link.WorkingDirectory = $Dir
+$link.IconLocation = "$env:WINDIR\System32\imageres.dll,18"
+$link.Description = "OpenMontage Desktop"
+$link.Save()
+
+Write-Host "`nDone. Open 'OpenMontage' on your desktop (or run: $launcher)." -ForegroundColor Green
+Write-Host "First time: the Setup page shows what is still missing; Settings takes your provider keys."

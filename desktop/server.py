@@ -8,14 +8,15 @@ from __future__ import annotations
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from desktop import REPO_ROOT, STATE_DIR
+from desktop import REPO_ROOT, STATE_DIR, appsettings
 from desktop.runner import PROJECT_ID, Limits, ProjectSession, Worker, auth_status
+from desktop.settings_routes import add_settings_routes
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 
@@ -54,8 +55,19 @@ class Registry:
 
 
 def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, model: str | None = None,
-               limits: Limits | None = None, worker: Worker | None = None) -> FastAPI:
-    worker = worker or Worker(Path(state_root), limits=limits, model=model)
+               limits: Limits | None = None, worker: Worker | None = None,
+               show_window: Callable[[], None] | None = None) -> FastAPI:
+    """``model`` / ``limits`` override the saved app settings for this run (command-line flags)."""
+    state_root = Path(state_root)
+    saved = appsettings.load(state_root)
+    worker = worker or Worker(state_root)
+
+    def use(app_settings: dict[str, Any]) -> None:
+        worker.apply_settings(limits=limits or appsettings.limits(app_settings),
+                              model=model or app_settings["model"] or None,
+                              server_env=appsettings.server_env(app_settings))
+
+    use(saved)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -73,8 +85,16 @@ def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, mod
             return JSONResponse({"detail": "missing X-OpenMontage header"}, status_code=403)
         return await call_next(request)
 
-    registry = Registry(Path(state_root), worker)
+    registry = Registry(state_root, worker)
     app.state.worker = worker
+    add_settings_routes(app, worker, state_root, use)
+
+    @app.post("/api/window/show")
+    def window_show() -> dict[str, Any]:
+        """A second start asks this one to show its window instead of opening another copy."""
+        if show_window:
+            show_window()
+        return {"ok": bool(show_window)}
 
     @app.get("/")
     def index() -> FileResponse:
@@ -82,7 +102,7 @@ def create_app(state_root: Path = STATE_DIR, backlot_url: str | None = None, mod
 
     @app.get("/api/status")
     def status() -> dict[str, Any]:
-        return {"auth": auth_status(), "backlot_url": backlot_url}
+        return {"auth": auth_status(), "backlot_url": backlot_url, "app": appsettings.load(state_root)}
 
     @app.get("/api/projects")
     def projects() -> list[dict[str, Any]]:

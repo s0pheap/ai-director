@@ -583,9 +583,11 @@ def main() -> int:
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
     os.chdir(REPO)
+    from desktop import secrets
     from desktop.approvals import Approvals
     from desktop.inbox import Inbox
 
+    secrets.apply()  # this server's own process; Claude Code (its parent) never had them
     stdin, out = private_pipes()
     inbox_dir = os.environ.get("DESKTOP_INBOX")
     approvals_path = os.environ.get("DESKTOP_APPROVALS")

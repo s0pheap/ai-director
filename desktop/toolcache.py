@@ -57,19 +57,25 @@ def build() -> dict[str, Any]:
     from tools.tool_registry import registry
 
     registry.discover()
-    listed, errors = [], []
+    listed, every, errors = [], [], []
     for name, tool in sorted(registry._tools.items()):  # noqa: SLF001
         try:
             if not _NAME.match(name):
                 raise ValueError("name is not a valid MCP tool name")
-            if tool.get_status() != ToolStatus.AVAILABLE:
+            status = tool.get_status()
+            runtime = getattr(getattr(tool, "runtime", None), "value", str(getattr(tool, "runtime", "")))
+            needs = [d[4:] for d in getattr(tool, "dependencies", []) or [] if str(d).startswith("env:")]
+            every.append({"name": name, "capability": getattr(tool, "capability", ""),
+                          "provider": getattr(tool, "provider", ""), "needs_env": needs,
+                          "available": status == ToolStatus.AVAILABLE, "paid": runtime in ("api", "hybrid")})
+            if status != ToolStatus.AVAILABLE:
                 continue
             schema = _jsonable(dict(tool.input_schema or {}))
             schema.setdefault("type", "object")
             schema.setdefault("properties", {})
-            runtime = getattr(getattr(tool, "runtime", None), "value", str(getattr(tool, "runtime", "")))
             listed.append({"name": name, "description": describe_tool(tool), "inputSchema": schema,
-                           "runtime": runtime, "paid": runtime in ("api", "hybrid")})
+                           "runtime": runtime, "paid": runtime in ("api", "hybrid"),
+                           "capability": getattr(tool, "capability", "")})
         except Exception as exc:  # noqa: BLE001 - one broken tool must not lose the whole list
             errors.append(f"{name}: {type(exc).__name__}: {exc}")
     catalog: dict[str, Any] = {}
@@ -81,7 +87,7 @@ def build() -> dict[str, Any]:
             catalog[view] = _jsonable(fn())
         except Exception as exc:  # noqa: BLE001
             errors.append(f"catalog {view}: {type(exc).__name__}: {exc}")
-    return {"built": time.time(), "tools": listed, "catalog": catalog, "errors": errors}
+    return {"built": time.time(), "tools": listed, "all": every, "catalog": catalog, "errors": errors}
 
 
 def write(path: Path) -> dict[str, Any]:
@@ -113,16 +119,24 @@ def free_tools(path: Path | None) -> list[str]:
 
 
 def stale(path: Path, env_file: Path) -> bool:
+    """Missing, old, or built before the settings (app-kept or the repo .env) last changed."""
+    from desktop import secrets
+
     data = load(path)
     if not data:
         return True
     built = float(data.get("built") or 0)
-    try:
-        if env_file.stat().st_mtime > built:
-            return True
-    except OSError:
-        pass
+    for changed in (env_file, secrets.secrets_path(Path(path).parent)):
+        try:
+            if changed.stat().st_mtime > built:
+                return True
+        except OSError:
+            pass
     return time.time() - built > MAX_AGE_S
+
+
+def building() -> bool:
+    return _lock.locked()
 
 
 def build_command(path: Path, python: str) -> list[str]:
@@ -163,6 +177,9 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print(__doc__, file=sys.stderr)
         return 2
+    from desktop import secrets
+
+    secrets.apply()  # this child process only: the app itself never loads the keys
     try:
         data = write(Path(argv[0]))
     except Exception:  # noqa: BLE001

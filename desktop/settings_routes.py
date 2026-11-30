@@ -1,0 +1,121 @@
+"""The Setup and Settings pages' API.
+
+    GET  /api/setup                 the first-run checks (?fresh=1 to check again now)
+    POST /api/setup/run             {"action"}: open one fixed fix command in a visible terminal
+    GET  /api/settings              provider fields from .env.example + whether each is set, app settings
+    POST /api/settings/keys         {"changes": {NAME: value | null}}: set or clear provider settings
+    POST /api/settings/app          {name: value}: the app's own settings
+    POST /api/settings/check        {"key"}: test one provider setting (free checks only)
+    POST /api/settings/import       take the values an existing repo .env has
+    POST /api/settings/export       write the stored settings into the repo .env (for terminal use)
+    GET  /api/tools                 the tool list: what is ready, what each setting unlocks
+    POST /api/tools/refresh         rebuild it now
+
+No route ever returns a stored key: only whether it is set and its last four characters.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from fastapi import Body, FastAPI, HTTPException
+
+from desktop import REPO_ROOT, appsettings, envspec, secrets, setup, toolcache
+
+
+def add_settings_routes(app: FastAPI, worker, state_root: Path,
+                        on_app_settings: Callable[[dict[str, Any]], None]) -> None:
+    state_root = Path(state_root)
+    cache: dict[str, Any] = {"at": 0.0, "data": None}
+    lock = threading.Lock()
+
+    def setup_summary(fresh: bool) -> dict[str, Any]:
+        with lock:
+            if fresh or cache["data"] is None or time.monotonic() - cache["at"] > 60:
+                cache["data"], cache["at"] = setup.summary(state_root), time.monotonic()
+            return cache["data"]
+
+    @app.get("/api/setup")
+    def get_setup(fresh: bool = False) -> dict[str, Any]:
+        return setup_summary(fresh)
+
+    @app.post("/api/setup/run")
+    def run_fix(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            return setup.run_action(str(body.get("action") or ""), state_root)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/settings")
+    def get_settings() -> dict[str, Any]:
+        sections = envspec.sections()
+        fields = {f["key"]: f for s in sections for f in s["fields"]}
+        return {"sections": sections, "status": secrets.status(fields, state_root),
+                "app": appsettings.load(state_root), "app_fields": appsettings.describe(),
+                "env_file_exists": secrets.env_file(REPO_ROOT).is_file(),
+                "stored_count": len(secrets.read(state_root))}
+
+    def changed() -> None:
+        worker.refresh_tools()  # new keys unlock tools: rebuild the list (and the allow list) now
+        with lock:
+            cache["data"] = None
+
+    @app.post("/api/settings/keys")
+    def post_keys(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        changes = body.get("changes")
+        if not isinstance(changes, dict) or not changes or len(changes) > 100:
+            raise HTTPException(400, "changes must be an object of setting names to values")
+        try:
+            secrets.write(changes, envspec.keys(), state_root)
+        except secrets.SecretError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        changed()
+        fields = envspec.fields()
+        return {"ok": True, "status": {k: v for k, v in secrets.status(fields, state_root).items() if k in changes}}
+
+    @app.post("/api/settings/app")
+    def post_app(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        try:
+            saved = appsettings.save(body, state_root)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        on_app_settings(saved)
+        return {"ok": True, "app": saved}
+
+    @app.post("/api/settings/check")
+    def post_check(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        key = str(body.get("key") or "")
+        if key not in envspec.keys():
+            raise HTTPException(400, "not a setting in .env.example")
+        return setup.check_key(key, state_root)
+
+    @app.post("/api/settings/import")
+    def post_import() -> dict[str, Any]:
+        names = secrets.import_env(envspec.keys(), REPO_ROOT, state_root)
+        if names:
+            changed()
+        return {"ok": True, "imported": names}
+
+    @app.post("/api/settings/export")
+    def post_export() -> dict[str, Any]:
+        return {"ok": True, "exported": secrets.export_env(REPO_ROOT, state_root), "path": str(secrets.env_file())}
+
+    @app.get("/api/tools")
+    def get_tools() -> dict[str, Any]:
+        data = toolcache.load(state_root / "tools.json") or {}
+        every = data.get("all") or []
+        unlocks: dict[str, list[dict[str, Any]]] = {}
+        for tool in every:
+            for key in tool.get("needs_env") or []:
+                unlocks.setdefault(key, []).append({"name": tool["name"], "available": tool.get("available")})
+        return {"built": data.get("built"), "building": toolcache.building(),
+                "available": sum(1 for t in every if t.get("available")), "total": len(every),
+                "unlocks": unlocks, "errors": data.get("errors") or []}
+
+    @app.post("/api/tools/refresh")
+    def refresh_tools() -> dict[str, Any]:
+        changed()
+        return {"ok": True}

@@ -1,0 +1,4 @@
+# OpenMontage Desktop: the app window and tray icon (python -m desktop --window).
+# The app also runs without them, in the browser: python -m desktop
+pywebview>=5.0
+pystray>=0.19

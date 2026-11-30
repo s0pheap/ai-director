@@ -251,6 +251,7 @@ class ProjectSession:
         self.inbox = Inbox(self.dir / "inbox")
         self.approvals = Approvals(self.dir / "approvals.json")
         self._lock = threading.Lock()
+        self.extra_env: dict[str, str] = {}  # set by the worker: how long cards wait
         self._offsets: list[int] | None = None  # byte offset of every line, built on first read
         self._indexed = 0
 
@@ -347,7 +348,7 @@ class ProjectSession:
     def mcp_env(self) -> dict[str, str]:
         return {"DESKTOP_INBOX": str(self.inbox.root), "DESKTOP_APPROVALS": str(self.approvals.path),
                 "DESKTOP_PROJECT": self.project, "DESKTOP_TOOLS_CACHE": str(self.state_root / "tools.json"),
-                "PYTHONIOENCODING": "utf-8"}
+                "OPENMONTAGE_DESKTOP_HOME": str(self.state_root), "PYTHONIOENCODING": "utf-8", **self.extra_env}
 
     def build_command(self, claude: list[str] | str, prompt: str, settings: Path, limits: Limits,
                       model: str | None = None) -> list[str]:
@@ -460,6 +461,7 @@ class Worker:
         claude = claude or find_claude()
         self.claude = [claude] if isinstance(claude, str) else claude
         self.on_event = on_event
+        self.server_env: dict[str, str] = {}
         self.settings_path = self.state_root / "settings.json"
         self.tools_cache = self.state_root / "tools.json"
         self._write_settings()
@@ -482,6 +484,15 @@ class Worker:
     def refresh_tools(self) -> None:
         """Settings changed (a key was added): rebuild the tool list now."""
         self.cache_thread = self._refresh_tools(force=True)
+
+    def apply_settings(self, limits: Limits | None = None, model: str | None = None,
+                       server_env: dict[str, str] | None = None) -> None:
+        """New app settings, used from the next turn on."""
+        if limits is not None:
+            self.limits = limits
+        self.model = model or None
+        if server_env is not None:
+            self.server_env = dict(server_env)
 
     # -- recovery -------------------------------------------------------------
     def recover(self) -> None:
@@ -583,7 +594,10 @@ class Worker:
                 turn.done.set()
 
     def _env(self, session: ProjectSession) -> dict[str, str]:
-        wait = max(_env_float("DESKTOP_PERSON_WAIT_S", 600), _env_float("DESKTOP_CHECKPOINT_WAIT_S", 1800))
+        session.extra_env = dict(self.server_env)
+        waits = [_env_float("DESKTOP_PERSON_WAIT_S", 600), _env_float("DESKTOP_CHECKPOINT_WAIT_S", 1800)]
+        waits += [float(v) for k, v in self.server_env.items() if k.endswith("_WAIT_S")]
+        wait = max(waits)
         return {**clean_env(), **session.mcp_env(), "OPENMONTAGE_DESKTOP": "1",
                 "MCP_TOOL_TIMEOUT": str(int(wait * 1000 + 120_000))}
 
@@ -625,6 +639,7 @@ class Worker:
         session = turn.session
         if turn.stop_reason is not None:  # stopped while preparing: never start claude
             return 0
+        session.extra_env = dict(self.server_env)  # in mcp.json too: the MCP server's own env
         cmd = session.build_command(self.claude, turn.prompt, self.settings_path, self.limits, self.model)
         turn.started = time.monotonic()
         turn.last_output = time.monotonic()

@@ -76,7 +76,8 @@ RISK_TITLE = {"install": "Install software", "web": "Reach the internet", "git":
 _HARMLESS_REDIRECT = re.compile(r"\s(?:[12]?>\s*(?:/dev/null|\$null|nul)|2>&1|\|\s*out-null)(?=\s|$)", re.I)
 _ENV_ASSIGN = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S*|\$env:[A-Za-z_][A-Za-z0-9_]*\s*=.*)$")
 _HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_][A-Za-z0-9_]*)['\"]?")
-_SECRET_WORDS = re.compile(r"(?:^|[\s\"'/\\=(])\.env(?:\b|$)|secrets?\.env|\.claude[/\\]|\.credentials", re.I)
+_SECRET_WORDS = re.compile(r"(?:^|[\s\"'/\\=(])\.env(?:\b|$)|secrets?\.env|\.claude[/\\]|\.credentials|"
+                           r"openmontagedesktop|openmontage-desktop", re.I)
 
 
 # --------------------------------------------------------------------------- settings.json
@@ -112,7 +113,9 @@ def settings(repo: Path, state_dir: Path, free_tools: Iterable[str] = ()) -> dic
     deny += [f"Edit({root}/.git/**)", f"Write({root}/.git/**)", f"Edit({root}/.claude/**)",
              f"Write({root}/.claude/**)", "Read(~/.claude/**)", "Edit(~/.claude/**)", "Write(~/.claude/**)"]
     # `cat .env`, `type C:/x/.env`, `python -c "open('.env')"`; not `os.environ` / `process.env`.
-    deny += [f"{shell}({p})" for shell in SHELLS for p in ("* .env*", "*/.env*", "*'.env*", '*".env*', ".env*")]
+    deny += [f"{shell}({p})" for shell in SHELLS for p in ("* .env*", "*/.env*", "*'.env*", '*".env*', ".env*",
+                                                           "*secrets.env*", "*OpenMontageDesktop*",
+                                                           "*openmontage-desktop*")]
     return {"permissions": {"allow": allow, "ask": ask, "deny": deny, "additionalDirectories": []}}
 
 

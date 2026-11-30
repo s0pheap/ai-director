@@ -66,6 +66,9 @@ def main(argv: list[str]) -> int:
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
     os.chdir(REPO)
+    from desktop import secrets
+
+    secrets.apply()  # the provider keys, for this tool process only
     try:
         payload = run(name, json.loads(inputs_path.read_text(encoding="utf-8")))
     except Exception as exc:  # noqa: BLE001

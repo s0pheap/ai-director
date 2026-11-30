@@ -25,32 +25,47 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-  display: grid; grid-template-columns: 230px 1fr; grid-template-rows: 44px 1fr; }
-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 16px;
-  border-bottom: 1px solid var(--line); background: var(--panel); }
-header h1 { font-size: 15px; margin: 0; font-weight: 650; }
-#auth { margin-left: auto; font-size: 12px; color: var(--muted); }
+  display: grid; grid-template-rows: 44px 1fr; }
+header { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--panel); min-width: 0; }
+header h1 { font-size: 15px; margin: 0; font-weight: 650; white-space: nowrap; }
+nav { display: flex; gap: 2px; }
+nav button { background: none; border: 0; border-radius: 6px; padding: 5px 10px; color: var(--muted); }
+nav button.on { background: var(--user); color: var(--text); font-weight: 600; }
+nav button .badge { margin-left: 6px; }
+#auth { margin-left: auto; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #auth.bad { color: var(--bad); font-weight: 600; }
+.view { display: none; min-height: 0; }
+.view.on { display: grid; }
+#chatview { grid-template-columns: 230px 1fr; }
+.page { overflow-y: auto; padding: 20px 16px 40px; display: none; }
+.page.on { display: block; }
+.page .inner { max-width: 860px; margin: 0 auto; }
+.page h2 { font-size: 18px; margin: 0 0 4px; }
+.page h3 { font-size: 14px; margin: 0; }
+.lead { color: var(--muted); margin: 0 0 16px; }
 aside { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px; }
 aside h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 4px 0 8px; }
-.proj { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.proj { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; }
 .proj:hover { background: var(--tool); }
 .proj.on { background: var(--user); font-weight: 600; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
-.dot.running { background: var(--ok); } .dot.queued { background: var(--warn); }
+.dot.running, .dot.preparing { background: var(--ok); } .dot.queued { background: var(--warn); }
 .badge { margin-left: auto; background: var(--accent); color: var(--accent-text); border-radius: 9px; font-size: 11px; padding: 0 6px; }
 #newproj { display: flex; gap: 4px; margin-top: 10px; }
-input, textarea, button { font: inherit; color: inherit; }
-input, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; }
+input, textarea, select, button { font: inherit; color: inherit; }
+input, textarea, select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; min-width: 0; }
 button { background: var(--tool); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
 button:hover { border-color: var(--muted); }
 button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.small { padding: 2px 8px; font-size: 12px; }
 button:disabled { opacity: .5; cursor: default; }
-main { display: grid; grid-template-rows: auto 1fr auto auto; min-height: 0; min-width: 0; }
-#bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+main { display: grid; grid-template-rows: auto auto 1fr auto auto; min-height: 0; min-width: 0; }
+#bar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 #bar .title { font-weight: 650; }
 #status { font-size: 12px; color: var(--muted); }
 #bar .right { margin-left: auto; display: flex; gap: 6px; }
+#gate { display: none; background: var(--card); border-bottom: 1px solid var(--card-line); padding: 8px 16px; }
+#gate.on { display: block; }
 #split { display: grid; grid-template-columns: 1fr; min-height: 0; }
 #split.board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #log { overflow-y: auto; padding: 16px; min-width: 0; }
@@ -59,61 +74,128 @@ main { display: grid; grid-template-rows: auto 1fr auto auto; min-height: 0; min
 .msg { max-width: 820px; margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.user { background: var(--user); padding: 8px 12px; border-radius: 10px; margin-left: auto; width: fit-content; max-width: 80%; }
 .msg.agent { padding: 2px 0; }
+.msg.sub { color: var(--muted); font-size: 13px; border-left: 2px solid var(--line); padding-left: 8px; }
 .tool { font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--muted); background: var(--tool);
   border-radius: 6px; padding: 4px 8px; margin: 0 0 6px; max-width: 820px; overflow-wrap: anywhere; }
 .tool.err { color: var(--bad); }
 .tool summary { cursor: pointer; }
 .tool pre { margin: 4px 0 0; white-space: pre-wrap; max-height: 240px; overflow: auto; }
 .st { font-size: 12px; color: var(--muted); margin: 6px 0 12px; }
-.st.failed, .st.stalled, .st.timed_out, .st.over_budget, .st.rate_limited, .st.interrupted { color: var(--bad); }
-.msg.sub { color: var(--muted); font-size: 13px; border-left: 2px solid var(--line); padding-left: 8px; }
-.st.done { color: var(--ok); }
+.st.failed, .st.stalled, .st.timed_out, .st.over_budget, .st.rate_limited, .st.interrupted, .bad { color: var(--bad); }
+.st.done, .good { color: var(--ok); }
 #cards { padding: 0 16px; max-height: 45vh; overflow-y: auto; }
 .card { background: var(--card); border: 1px solid var(--card-line); border-radius: 10px; padding: 12px 14px; margin: 10px 0; max-width: 820px; }
 .card h3 { margin: 0 0 4px; font-size: 14px; }
-.card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .card code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Consolas, monospace;
   background: var(--tool); padding: 6px 8px; border-radius: 6px; margin: 6px 0; }
 .card .risk { color: var(--bad); font-weight: 600; font-size: 12px; }
-.card .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 .card .opt { text-align: left; white-space: normal; }
 .card .opt small { display: block; color: var(--muted); }
 .card ul { margin: 4px 0; padding-left: 18px; }
 #composer { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--panel); }
 #composer textarea { resize: none; height: 60px; }
 #empty { color: var(--muted); padding: 40px 16px; text-align: center; }
+/* setup + settings */
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 14px; }
+.box > .head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; flex-wrap: wrap; }
+.box > .head .count { margin-left: auto; font-size: 12px; color: var(--muted); }
+.box > .body { padding: 0 14px 12px; display: none; }
+.box.open > .body { display: block; }
+.check { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); align-items: start; }
+.check:first-child { border-top: 0; }
+.check .mark { font-weight: 700; }
+.check .detail { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.pill { font-size: 11px; border: 1px solid var(--line); border-radius: 9px; padding: 0 6px; color: var(--muted); }
+.field { padding: 10px 0; border-top: 1px solid var(--line); }
+.field:first-child { border-top: 0; }
+.field .name { font: 600 12px/1.4 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.field .help { font-size: 12px; color: var(--muted); margin: 2px 0 6px; overflow-wrap: anywhere; }
+.field .help a { color: var(--accent); }
+.field .line { display: flex; gap: 6px; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chip { font-size: 11px; border-radius: 9px; padding: 0 7px; background: var(--tool); color: var(--muted); }
+.chip.ready { background: transparent; border: 1px solid var(--ok); color: var(--ok); }
+.result { font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
+.savebar { position: sticky; bottom: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+  display: none; align-items: center; gap: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.12); flex-wrap: wrap; }
+.savebar.on { display: flex; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.grid2 label { display: block; font-size: 12px; font-weight: 600; }
+.grid2 .help { font-size: 11px; color: var(--muted); font-weight: 400; }
 @media (max-width: 760px) {
-  body { grid-template-columns: 1fr; grid-template-rows: 44px auto 1fr; }
+  #chatview { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   aside { border-right: 0; border-bottom: 1px solid var(--line); max-height: 30vh; }
   #split.board { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   #boardframe { border-left: 0; border-top: 1px solid var(--line); }
+  header h1 { display: none; }
+  .grid2 { grid-template-columns: 1fr; }
 }
 </style>
 </head>
 <body>
-<header><h1>OpenMontage Desktop</h1><span id="auth">Checking Claude Code…</span></header>
-<aside>
-  <h2>Projects</h2>
-  <div id="projects"></div>
-  <form id="newproj"><input id="newid" placeholder="new-project-id" pattern="[a-z0-9][a-z0-9-]{1,62}" required><button>Add</button></form>
-</aside>
-<main>
-  <div id="bar">
-    <span class="title" id="ptitle">No project</span><span id="status"></span>
-    <div class="right">
-      <button id="boardbtn" title="Show the Backlot board">Board</button>
-      <button id="rulesbtn" title="Forget every 'always allow' for this project">Reset approvals</button>
-      <button id="stopbtn" disabled>Stop</button>
+<header>
+  <h1>OpenMontage</h1>
+  <nav>
+    <button data-view="chatview" class="on">Chat</button>
+    <button data-view="setupview">Setup<span id="setupbadge" class="badge" style="display:none">!</span></button>
+    <button data-view="settingsview">Settings</button>
+  </nav>
+  <span id="auth">Checking Claude Code…</span>
+</header>
+
+<div id="chatview" class="view on">
+  <aside>
+    <h2>Projects</h2>
+    <div id="projects"></div>
+    <form id="newproj"><input id="newid" placeholder="new-project-id" pattern="[a-z0-9][a-z0-9-]{1,62}" required><button>Add</button></form>
+  </aside>
+  <main>
+    <div id="bar">
+      <span class="title" id="ptitle">No project</span><span id="status"></span>
+      <div class="right">
+        <button id="boardbtn" title="Show the Backlot board">Board</button>
+        <button id="rulesbtn" title="Forget every 'always allow' for this project">Reset approvals</button>
+        <button id="stopbtn" disabled>Stop</button>
+      </div>
     </div>
-  </div>
-  <div id="split"><div id="log"><div id="empty">Pick a project or add one, then tell the agent what to make.</div></div><iframe id="boardframe" title="Backlot"></iframe></div>
-  <div id="cards"></div>
-  <form id="composer"><textarea id="text" placeholder="Message the agent… (Ctrl+Enter to send)" disabled></textarea><button class="primary" id="sendbtn" disabled>Send</button></form>
-</main>
+    <div id="gate"></div>
+    <div id="split"><div id="log"><div id="empty">Pick a project or add one, then tell the agent what to make.</div></div><iframe id="boardframe" title="Backlot"></iframe></div>
+    <div id="cards"></div>
+    <form id="composer"><textarea id="text" placeholder="Message the agent… (Ctrl+Enter to send)" disabled></textarea><button class="primary" id="sendbtn" disabled>Send</button></form>
+  </main>
+</div>
+
+<section id="setupview" class="view page"><div class="inner">
+  <h2>Setup</h2>
+  <p class="lead">What this PC needs to make a video. Required items unlock the chat; the rest are recommended. A fix opens a window that runs one command — close it when it's done and press Check again.</p>
+  <div class="row" style="margin:0 0 12px"><button id="recheck" class="primary">Check again</button><span id="setupnote" class="st"></span></div>
+  <div id="checks"></div>
+</div></section>
+
+<section id="settingsview" class="view page"><div class="inner">
+  <h2>Settings</h2>
+  <p class="lead">Provider keys are kept by this app on this PC and handed only to the tools that call the providers — never to the agent, never shown back here in full.</p>
+  <div class="box open" id="appbox"><div class="head"><h3>App</h3></div><div class="body"><div class="grid2" id="appfields"></div>
+    <div class="row"><button id="saveapp" class="primary">Save app settings</button><span id="appnote" class="st"></span></div></div></div>
+  <div class="box open"><div class="head"><h3>Keys file</h3><span class="count" id="toolsline"></span></div><div class="body">
+    <div class="st" id="keysnote"></div>
+    <div class="row">
+      <button id="importbtn" title="Take the values your existing .env has">Import from .env</button>
+      <button id="exportbtn" title="Write these settings into the repo's .env, for using OpenMontage from a terminal">Export to .env</button>
+      <button id="rebuildbtn" title="Check again which tools are ready">Refresh tool list</button>
+      <input id="filter" placeholder="Filter providers…" style="max-width:220px">
+    </div></div></div>
+  <div id="sections"></div>
+  <div class="savebar" id="savebar"><strong id="savecount"></strong><span class="st" style="margin:0">Not saved yet.</span>
+    <span style="margin-left:auto"></span><button id="discard">Discard</button><button id="savekeys" class="primary">Save</button></div>
+</div></section>
+
 <script>
 const $ = (id) => document.getElementById(id);
 const H = { "Content-Type": "application/json", "X-OpenMontage": "1" };
-let project = null, after = 0, backlot = null, busy = null, polling = false;
+let project = null, after = 0, backlot = null, busy = null, polling = false, ready = true;
 const answered = new Set();
 
 async function api(path, opts = {}) {
@@ -126,13 +208,24 @@ const post = (path, data) => api(path, { method: "POST", headers: H, body: JSON.
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids) if (kid != null) n.append(kid);
+  for (const kid of kids) if (kid != null && kid !== false) n.append(kid);
   return n;
 }
 const short = (v, n = 160) => { const s = typeof v === "string" ? v : JSON.stringify(v); return s && s.length > n ? s.slice(0, n) + "…" : s; };
 
+/* ------------------------------------------------------------------ views */
+function show(view) {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === view));
+  if (view === "setupview") loadSetup(false);
+  if (view === "settingsview") loadSettings();
+}
+document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => show(b.dataset.view)));
+
+/* ------------------------------------------------------------------ chat */
 async function loadStatus() {
   try {
     const s = await api("/api/status");
@@ -154,10 +247,15 @@ async function loadProjects() {
   if (!list.length) box.append(el("div", { class: "st" }, "No projects yet."));
 }
 
+function composerState() {
+  $("text").disabled = !project || !ready;
+  $("sendbtn").disabled = !project || !ready || !!busy;
+}
+
 function select(id) {
   project = id; after = 0; answered.clear();
   $("ptitle").textContent = id; $("log").replaceChildren(); $("cards").replaceChildren();
-  $("text").disabled = $("sendbtn").disabled = false;
+  composerState();
   if (backlot && $("split").classList.contains("board")) $("boardframe").src = backlot;
   loadProjects(); tick();
 }
@@ -173,9 +271,10 @@ function render(e) {
   else if (e.kind === "notice") log.append(el("div", { class: "st" }, e.text));
   else if (e.kind === "tool") {
     const name = (e.name || "").replace(/^mcp__openmontage__/, "◆ ");
-    const d = el("details", { class: "tool", id: "t-" + e.id }, el("summary", {}, `${name}  ${short(e.input?.command || e.input?.file_path || e.input, 140) || ""}`),
-      el("pre", {}, JSON.stringify(e.input, null, 1)));
-    log.append(d);
+    const input = e.input && typeof e.input === "object" ? e.input : {};
+    log.append(el("details", { class: "tool", id: "t-" + e.id },
+      el("summary", {}, `${name}  ${short(input.command || input.file_path || e.input, 140) || ""}`),
+      el("pre", {}, typeof e.input === "string" ? e.input : JSON.stringify(e.input, null, 1))));
   } else if (e.kind === "tool_result") {
     const d = document.getElementById("t-" + e.id);
     if (d) { d.append(el("pre", {}, e.text || "(no output)")); if (e.is_error) d.classList.add("err"); }
@@ -214,14 +313,12 @@ function card(r) {
     if (k.risk) c.append(el("div", { class: "risk" }, "⚠ " + k.risk + " — asks every time"));
     if (k.paid) c.append(el("div", { class: "risk" }, k.cost_estimate_usd != null ? `Costs about $${Number(k.cost_estimate_usd).toFixed(2)}` : (k.cost_note || "Paid provider: the price is known after the call")));
     if (k.why) c.append(el("div", { class: "st" }, "The agent says: " + k.why));
-    c.append(el("code", {}, (k.what || JSON.stringify(r.input)) + (k.cut ? "
-… (cut, longer than shown)" : "")));
+    c.append(el("code", {}, (k.what || JSON.stringify(r.input)) + (k.cut ? "\n… (cut, longer than shown)" : "")));
     const note = el("input", { placeholder: "Optional note to the agent if you refuse" });
-    const row = el("div", { class: "row" },
+    c.append(el("div", { class: "row" },
       el("button", { class: "primary", onclick: () => answer(r.id, { decision: "allow" }) }, "Allow once"),
       k.can_always ? el("button", { title: "Remembers: " + k.always_covers, onclick: () => answer(r.id, { decision: "always" }) }, "Always allow " + short(k.always_covers, 40)) : null,
-      el("button", { onclick: () => answer(r.id, { decision: "deny", notes: note.value }) }, "Refuse"));
-    c.append(row, el("div", { class: "row" }, note));
+      el("button", { onclick: () => answer(r.id, { decision: "deny", notes: note.value }) }, "Refuse")), el("div", { class: "row" }, note));
   } else if (r.kind === "checkpoint") {
     c.append(el("div", { class: "k" }, "Checkpoint"), el("h3", {}, "Stage: " + r.stage), el("div", { class: "msg" }, r.summary));
     if (r.cost_estimate_usd != null) c.append(el("div", {}, `Estimated cost: $${Number(r.cost_estimate_usd).toFixed(2)}`));
@@ -252,7 +349,8 @@ async function tick() {
     for (const r of pending) if (!answered.has(r.id) && !document.getElementById("c-" + r.id)) $("cards").append(card(r));
     busy = state.busy;
     $("status").textContent = busy ? STATUS_WORDS[busy] || busy : "";
-    $("stopbtn").disabled = !busy; $("sendbtn").disabled = !!busy;
+    $("stopbtn").disabled = !busy;
+    composerState();
   } catch (e) { $("status").textContent = e.message; }
   finally { polling = false; }
 }
@@ -271,7 +369,189 @@ $("rulesbtn").onclick = () => project && confirm("Forget every 'always allow' fo
 $("boardbtn").onclick = () => { const s = $("split"); s.classList.toggle("board"); if (s.classList.contains("board") && !$("boardframe").src) $("boardframe").src = backlot; };
 $("newproj").addEventListener("submit", (ev) => { ev.preventDefault(); const id = $("newid").value.trim(); if (id) { $("newid").value = ""; select(id); } });
 
-loadStatus(); loadProjects();
+/* ------------------------------------------------------------------ setup */
+const GROUPS = { claude: "Claude Code", engine: "Programs", providers: "Providers", styles: "Styles" };
+
+async function loadSetup(fresh) {
+  $("setupnote").textContent = fresh ? "Checking…" : "";
+  try {
+    const s = await api("/api/setup" + (fresh ? "?fresh=1" : ""));
+    ready = s.ready;
+    $("setupbadge").style.display = ready ? "none" : "";
+    const missing = s.checks.filter((c) => c.needed && !c.ok);
+    $("gate").classList.toggle("on", !ready);
+    $("gate").replaceChildren(...(ready ? [] : [el("strong", {}, "Finish setup to start: "),
+      missing.map((c) => c.label).join(", ") + ". ", el("button", { class: "small", onclick: () => show("setupview") }, "Open Setup")]));
+    composerState();
+    const box = $("checks"); box.replaceChildren();
+    for (const [group, title] of Object.entries(GROUPS)) {
+      const items = s.checks.filter((c) => c.group === group);
+      if (!items.length) continue;
+      const list = el("div", {});
+      for (const c of items) {
+        list.append(el("div", { class: "check" },
+          el("span", { class: "mark " + (c.ok ? "good" : c.needed ? "bad" : "") }, c.ok ? "✓" : c.needed ? "✕" : "–"),
+          el("div", {}, el("div", {}, c.label, " ", c.needed ? null : el("span", { class: "pill" }, "recommended")),
+            el("div", { class: "detail" }, c.ok ? c.detail : `${c.detail}. ${c.fix}`),
+            c.group === "providers" && !c.ok ? el("button", { class: "small", onclick: () => show("settingsview") }, "Open Settings") : null),
+          !c.ok && c.action ? el("button", { onclick: () => runFix(c.action) }, "Fix") : el("span", {})));
+      }
+      box.append(el("div", { class: "box open" }, el("div", { class: "head" }, el("h3", {}, title)), el("div", { class: "body", style: "padding:0" }, list)));
+    }
+    $("setupnote").textContent = ready ? "Ready to make videos." : "";
+    if (!ready && !document.querySelector("#setupview.on") && !sessionStorageGet("setupShown")) { sessionStorageSet("setupShown", "1"); show("setupview"); }
+  } catch (e) { $("setupnote").textContent = e.message; }
+}
+async function runFix(action) {
+  try { const r = await post("/api/setup/run", { action }); $("setupnote").textContent = r.note + (r.command ? " " + r.command : ""); }
+  catch (e) { alert(e.message); }
+}
+$("recheck").onclick = () => loadSetup(true);
+function sessionStorageGet(k) { try { return sessionStorage.getItem(k); } catch { return null; } }
+function sessionStorageSet(k, v) { try { sessionStorage.setItem(k, v); } catch {} }
+
+/* ------------------------------------------------------------------ settings */
+let settings = null, tools = null;
+const edits = {};
+
+function linkify(text) {
+  const out = []; let last = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s)>\]]+/g)) {
+    out.push(text.slice(last, m.index), el("a", { href: m[0], target: "_blank", rel: "noopener" }, m[0].replace(/^https?:\/\//, "")));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out;
+}
+
+function updateSavebar() {
+  const n = Object.keys(edits).length;
+  $("savebar").classList.toggle("on", n > 0);
+  $("savecount").textContent = `${n} change${n === 1 ? "" : "s"}`;
+}
+
+function fieldRow(f) {
+  const st = settings.status[f.key] || {};
+  const unlocks = (tools?.unlocks || {})[f.key] || [];
+  const input = f.kind === "bool"
+    ? el("select", {}, el("option", { value: "" }, "not set" + (f.default ? ` (default ${f.default})` : "")),
+        el("option", { value: "true" }, "true"), el("option", { value: "false" }, "false"))
+    : el("input", { type: f.kind === "secret" ? "password" : "text", autocomplete: "off", spellcheck: "false",
+        placeholder: st.set ? (f.kind === "secret" ? `set (${st.hint}) — type to replace` : "") : (f.default ? `default: ${f.default}` : "not set") });
+  if (f.kind !== "secret" && st.set) input.value = st.value;
+  if (f.kind === "bool" && st.set) input.value = st.value;
+  input.addEventListener("input", () => { edits[f.key] = input.value; updateSavebar(); });
+  input.addEventListener("change", () => { edits[f.key] = input.value; updateSavebar(); });
+  const result = el("div", { class: "result" });
+  const test = el("button", { class: "small", onclick: async () => {
+    result.textContent = "Testing…"; result.className = "result";
+    try {
+      const r = await post("/api/settings/check", { key: f.key });
+      result.replaceChildren(el("span", { class: r.ok ? "good" : "bad" }, (r.ok ? "✓ " : "✕ ") + r.detail),
+        ...(r.tools || []).filter((t) => !t.available && t.reason).slice(0, 3).map((t) => el("div", { class: "st", style: "margin:2px 0" }, `${t.name}: ${t.reason}`)));
+    } catch (e) { result.textContent = e.message; result.className = "result bad"; }
+  } }, "Test");
+  const clear = el("button", { class: "small", onclick: () => { edits[f.key] = null; input.value = ""; input.placeholder = "will be cleared"; updateSavebar(); } }, "Clear");
+  return el("div", { class: "field", "data-key": f.key.toLowerCase() },
+    el("div", { class: "row", style: "margin:0" }, el("span", { class: "name" }, f.key),
+      st.set ? el("span", { class: "pill good" }, "set") : null, f.optional ? el("span", { class: "pill" }, "optional") : null),
+    f.help ? el("div", { class: "help" }, ...linkify(f.help)) : null,
+    el("div", { class: "line" }, input, st.set && f.kind === "secret" ? test : null, st.set ? clear : null),
+    unlocks.length ? el("div", { class: "chips" }, el("span", { class: "st", style: "margin:0 4px 0 0" }, "unlocks"),
+      ...unlocks.map((t) => el("span", { class: "chip" + (t.available ? " ready" : "") , title: t.available ? "ready" : "not ready" }, t.name))) : null,
+    result);
+}
+
+function renderSettings() {
+  const box = $("sections"); box.replaceChildren();
+  const filter = $("filter").value.trim().toLowerCase();
+  for (const s of settings.sections) {
+    const hay = (s.title + " " + s.help + " " + s.fields.map((f) => f.key + " " + f.help).join(" ")).toLowerCase();
+    if (filter && !hay.includes(filter)) continue;
+    const set = s.fields.filter((f) => settings.status[f.key]?.set).length;
+    const body = el("div", { class: "body" }, s.help ? el("div", { class: "help st", style: "margin:0 0 4px" }, ...linkify(s.help)) : null,
+      ...s.fields.map(fieldRow));
+    const sec = el("div", { class: "box" + (set || filter ? " open" : "") },
+      el("div", { class: "head", onclick: () => sec.classList.toggle("open") }, el("h3", {}, s.title),
+        el("span", { class: "count" }, set ? `${set} of ${s.fields.length} set` : `${s.fields.length} setting${s.fields.length === 1 ? "" : "s"}`)),
+      body);
+    box.append(sec);
+  }
+}
+
+function renderApp() {
+  const box = $("appfields"); box.replaceChildren();
+  for (const f of settings.app_fields) {
+    const value = settings.app[f.name];
+    let input;
+    if (f.kind === "bool") { input = el("select", { id: "app-" + f.name }, el("option", { value: "true" }, "On"), el("option", { value: "false" }, "Off")); input.value = String(value); }
+    else input = el("input", { id: "app-" + f.name, type: f.kind === "number" ? "number" : "text", value: String(value ?? ""),
+      min: f.min ?? null, max: f.max ?? null, step: f.kind === "number" ? "any" : null, placeholder: f.kind === "text" ? "Claude Code's default" : null });
+    box.append(el("div", {}, el("label", { for: "app-" + f.name }, f.label, el("div", { class: "help" }, f.help)), input));
+  }
+}
+
+async function loadTools() {
+  try {
+    tools = await api("/api/tools");
+    const when = tools.built ? new Date(tools.built * 1000).toLocaleTimeString() : "never";
+    $("toolsline").textContent = tools.building ? "Checking which tools are ready…" : `${tools.available} of ${tools.total} tools ready · checked ${when}`;
+    return tools;
+  } catch { return null; }
+}
+
+async function loadSettings() {
+  try {
+    [settings] = await Promise.all([api("/api/settings"), loadTools()]);
+    $("keysnote").textContent = settings.stored_count ? `${settings.stored_count} settings stored.`
+      : settings.env_file_exists ? "Nothing stored yet. You have a .env in the repo: Import takes its values." : "Nothing stored yet.";
+    $("importbtn").style.display = settings.env_file_exists ? "" : "none";
+    renderApp(); renderSettings();
+  } catch (e) { $("keysnote").textContent = e.message; }
+}
+
+async function pollToolsUntilBuilt() {
+  for (let i = 0; i < 120; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const t = await loadTools();
+    if (t && !t.building) { renderSettings(); loadSetup(false); return; }
+  }
+}
+
+$("savekeys").onclick = async () => {
+  const changes = {};
+  for (const [k, v] of Object.entries(edits)) changes[k] = v === null || v === "" ? null : v;
+  try {
+    await post("/api/settings/keys", { changes });
+    for (const k of Object.keys(edits)) delete edits[k];
+    updateSavebar();
+    await loadSettings();
+    pollToolsUntilBuilt();
+  } catch (e) { alert(e.message); }
+};
+$("discard").onclick = () => { for (const k of Object.keys(edits)) delete edits[k]; updateSavebar(); renderSettings(); };
+$("filter").addEventListener("input", renderSettings);
+$("saveapp").onclick = async () => {
+  const body = {};
+  for (const f of settings.app_fields) {
+    const v = $("app-" + f.name).value;
+    body[f.name] = f.kind === "number" ? Number(v) : f.kind === "bool" ? v === "true" : v;
+  }
+  try { const r = await post("/api/settings/app", body); settings.app = r.app; renderApp(); $("appnote").textContent = "Saved. Used from the next message."; }
+  catch (e) { $("appnote").textContent = e.message; }
+};
+$("importbtn").onclick = async () => {
+  try { const r = await post("/api/settings/import"); alert(r.imported.length ? `Imported ${r.imported.length}: ${r.imported.join(", ")}` : "Your .env has no values to import."); await loadSettings(); pollToolsUntilBuilt(); }
+  catch (e) { alert(e.message); }
+};
+$("exportbtn").onclick = async () => {
+  if (!confirm("Write the stored settings into the repo's .env? Only for using OpenMontage from a terminal; keep that file private.")) return;
+  try { const r = await post("/api/settings/export"); alert(`Wrote ${r.exported.length} settings to ${r.path}`); } catch (e) { alert(e.message); }
+};
+$("rebuildbtn").onclick = async () => { await post("/api/tools/refresh"); await loadTools(); pollToolsUntilBuilt(); };
+window.addEventListener("beforeunload", (ev) => { if (Object.keys(edits).length) { ev.preventDefault(); ev.returnValue = ""; } });
+
+loadStatus(); loadProjects(); loadSetup(false);
 setInterval(tick, 1000); setInterval(loadProjects, 5000); setInterval(loadStatus, 60000);
 </script>
 </body>
