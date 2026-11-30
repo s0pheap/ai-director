@@ -13,7 +13,7 @@ server are not used.
     GET  /api/library                        Lemo-Opuscar styles, OpenMontage playbooks, channel videos, references
     POST /api/library/sync                   read the YouTube channel feeds again
     GET  /api/library/lemo/{slug}/poster     the style's poster from the local install
-    GET  /api/library/lemo/{slug}/subtitles
+    GET  /api/library/lemo/{slug}/subtitles   (WebVTT)
     POST /api/library/lemo/{slug}/film       download the demo film once (progress in /api/library)
     GET  /api/library/lemo/{slug}/film       play it
     POST /api/library/youtube/{vid}/style    {"style": "om:<slug>" | "lemo:<slug>" | null}
@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from desktop import REPO_ROOT, library
 
@@ -214,7 +214,11 @@ def add_board_routes(app: FastAPI, state_root: Path, projects_dir: Path = PROJEC
         path = library.lemo_file(slug, kind)
         if not path:
             raise HTTPException(404, "not in the installed library")
-        return FileResponse(path, media_type="image/jpeg" if kind == "poster" else "text/plain; charset=utf-8")
+        if kind == "poster":
+            return FileResponse(path, media_type="image/jpeg")
+        # the player's <track> needs WebVTT; the library ships .srt
+        return Response(library.srt_to_vtt(path.read_text(encoding="utf-8-sig", errors="replace")),
+                        media_type="text/vtt; charset=utf-8")
 
     @app.post("/api/library/lemo/{slug}/film")
     def lemo_download(slug: str) -> dict[str, Any]:

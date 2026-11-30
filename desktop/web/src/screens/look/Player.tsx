@@ -44,14 +44,16 @@ function YouTube({ videoId, title }: { videoId: string; title: string }) {
   );
 }
 
-function Video({ src, poster }: { src: string; poster?: string }) {
+function Video({ src, poster, subtitles }: { src: string; poster?: string; subtitles?: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <Frame className="look-player-frame">
       {failed ? (
         <div className="frame-center">This video can't be played here.</div>
       ) : (
-        <video src={src} poster={poster} controls autoPlay playsInline onError={() => setFailed(true)} />
+        <video src={src} poster={poster} controls autoPlay playsInline crossOrigin="anonymous" onError={() => setFailed(true)}>
+          {subtitles && <track kind="subtitles" src={subtitles} srcLang="en" label="Subtitles" default />}
+        </video>
       )}
     </Frame>
   );
@@ -95,7 +97,7 @@ function LemoFilm({ item, lib, onLib }: { item: Extract<Item, { tab: "lemo" }>; 
   return (
     <>
       {style.film_cached ? (
-        <Video src={urls.lemoFilm(style.slug)} poster={poster} />
+        <Video src={urls.lemoFilm(style.slug)} poster={poster} subtitles={style.subtitles ? urls.lemoSubtitles(style.slug) : undefined} />
       ) : (
         <Frame src={poster} className="look-player-frame">
           <div className="look-player-wait">

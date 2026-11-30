@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { api } from "./api/client";
 import { useApp } from "./app/store";
 import type { ProjectItem } from "./app/store";
 import { Badge, Dot, Icon, IconButton, Logo, ago } from "./ui";
@@ -51,6 +52,7 @@ function Sidebar({ open }: { open: boolean }) {
     { id: "settings", label: "Settings", icon: "settings" },
   ];
   const auth = status?.auth;
+  const behind = useUpdateCount();
   return (
     <aside className={`side ${open ? "open" : ""}`} aria-label="Navigation">
       <div className="side-brand"><Logo /><b>AI Director</b></div>
@@ -62,6 +64,11 @@ function Sidebar({ open }: { open: boolean }) {
       <div className="side-head"><span>Projects</span>{waiting > 0 && <span>{waiting} waiting</span>}</div>
       {projects.length === 0 && <div className="side-proj s muted" style={{ fontSize: 12 }}>No projects yet.</div>}
       {projects.map((p) => <ProjectRow key={p.id} p={p} on={route.view === "project" && route.project === p.id} onClick={() => go({ view: "project", project: p.id, tab: "studio" })} />)}
+      {behind > 0 && (
+        <button className="side-update" onClick={() => (location.hash = "#/settings/updates")}>
+          <Icon name="download" size={14} />Update available<span className="muted">{behind} new</span>
+        </button>
+      )}
       <div className="side-me">
         <Dot tone={auth?.loggedIn ? "run" : auth?.loggedIn === false ? "bad" : null} />
         <div>
@@ -82,4 +89,18 @@ function ProjectRow({ p, on, onClick }: { p: ProjectItem; on: boolean; onClick: 
       <div className="s">{sub}</div>
     </button>
   );
+}
+
+/** How many changes GitHub has that this copy doesn't (checked once when the app starts). */
+function useUpdateCount(): number {
+  const [behind, setBehind] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    api.update()
+      .then((u) => (u.checked ? u : api.checkUpdate()))
+      .then((u) => alive && setBehind(u.remote?.behind ?? 0))
+      .catch(() => {});
+    return () => void (alive = false);
+  }, []);
+  return behind;
 }

@@ -314,6 +314,8 @@ export interface AppField {
   max: number | null;
   label: string;
   help: string;
+  /** offered as a list; other values still work */
+  choices?: { value: string; label: string }[];
 }
 export interface Settings {
   sections: EnvSection[];
@@ -353,3 +355,12 @@ export interface Setup {
 
 /** One notice on GET /api/stream (Server-Sent Events). */
 export type LiveNotice = { type: "hello" } | { type: "files" | "chat" | "cards"; project: string };
+
+// ---------------------------------------------------------------- updates (desktop/update_routes.py)
+export interface UpdateStatus {
+  version: { ok: true; commit: string; date: string; subject: string; branch: string; local_changes: string[] } | { ok: false; error: string };
+  checked: number | null;
+  remote: { upstream: string | null; behind: number; ahead: number; changes: string[]; note?: string } | null;
+  error: string | null;
+  can_update: boolean;
+}

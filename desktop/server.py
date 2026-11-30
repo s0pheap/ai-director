@@ -24,6 +24,7 @@ from desktop.runner import PROJECT_ID, Limits, ProjectSession, Worker, auth_stat
 from desktop import library
 from desktop.board_routes import add_board_routes
 from desktop.settings_routes import add_settings_routes
+from desktop.update_routes import add_update_routes
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 DIST_DIR = UI_DIR / "dist"
@@ -141,6 +142,7 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
     app.state.worker = worker
     add_settings_routes(app, worker, state_root, use)
     hub = add_board_routes(app, state_root)
+    add_update_routes(app, worker)
 
     @app.post("/api/window/show")
     def window_show() -> dict[str, Any]:

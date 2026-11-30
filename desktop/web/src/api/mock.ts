@@ -88,6 +88,7 @@ let entries: ProjectEntry[] = [
 ];
 
 let n = 0;
+const forgotten = new Set<string>();
 type NewEvent = ChatEvent extends infer E ? (E extends ChatEvent ? Omit<E, "n" | "t"> & { t?: number } : never) : never;
 const ev = (e: NewEvent): ChatEvent => ({ t: now, ...e, n: ++n }) as ChatEvent;
 const events: Record<string, ChatEvent[]> = {
@@ -182,7 +183,7 @@ const settings: Settings = {
   ],
   status: { BAZE_API_KEY: { set: true, hint: "…9f2a" }, ELEVENLABS_API_KEY: { set: true, hint: "…71c0" }, MINIMAX_REGION: { set: true, value: "global" } },
   app, app_fields: [
-    { name: "model", default: "", kind: "text", min: null, max: null, label: "Claude model", help: "Alias or id for every turn (sonnet, opus, haiku…). Empty: Claude Code's default." },
+    { name: "model", default: "", kind: "text", min: null, max: null, label: "Claude model", help: "Alias or id for every turn (sonnet, opus, haiku…). Empty: Claude Code's default.", choices: [{ value: "", label: "Claude Code's default" }, { value: "sonnet", label: "Sonnet (balanced)" }, { value: "opus", label: "Opus (most capable)" }, { value: "haiku", label: "Haiku (fastest)" }] },
     { name: "timeout_min", default: 360, kind: "number", min: 5, max: 1440, label: "Longest turn (minutes)", help: "A turn running longer is stopped." },
     { name: "stall_min", default: 15, kind: "number", min: 1, max: 600, label: "Stall limit (minutes)", help: "Stopped when nothing happens for this long." },
     { name: "stall_tool_min", default: 90, kind: "number", min: 1, max: 1440, label: "Stall limit while a tool runs (minutes)", help: "A render can be quiet for a long time." },
@@ -254,6 +255,7 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
       if (c === "state") return { id: p, busy: entry(p).busy, meta: {} };
       if (c === "events") return (events[p] || []).filter((e) => e.n > Number(url.searchParams.get("after") || 0));
       if (c === "pending") return structuredClone(pending[p] || []);
+      if (c === "approvals") return { rules: forgotten.has(p) ? [] : p === "coffee-ad" ? [{ kind: "tool", value: "baze_tts" }] : [] };
       if (c === "board") {
         if (!boards[p]) throw fail(404, `unknown project: ${p}`);
         return structuredClone(boards[p]);
@@ -350,7 +352,16 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (a === "settings" && b === "export") return { ok: true, exported: Object.keys(settings.status), path: "C:/OpenMontage/.env" };
     if (a === "tools" && b === "refresh") return { ok: true };
   }
-  if (method === "DELETE" && a === "projects" && c === "approvals") return { ok: true };
+  if (method === "DELETE" && a === "projects" && c === "approvals") {
+    forgotten.add(b);
+    return { ok: true };
+  }
+  if (a === "update") {
+    const version = { ok: true, commit: "3070398", date: new Date((now - 2 * 86400) * 1000).toISOString(), subject: "feat(desktop): delete a project", branch: "main", local_changes: [] };
+    const remote = { upstream: "origin/main", behind: 2, ahead: 0, changes: ["feat(desktop): app icon and Setup.exe", "fix(desktop-web): smoother chat scrolling"] };
+    if (method === "POST" && b === "run") return { ok: true, note: "(Sample) The app would close, update in a window, and open again." };
+    return { version, checked: b === "check" ? Date.now() / 1000 : null, remote: b === "check" ? remote : null, error: null, can_update: true };
+  }
   if (method === "DELETE" && a === "projects" && b && !c) {
     if (entry(b).busy) throw fail(409, "The agent is working on this project: stop it first, then delete.");
     entries = entries.filter((x) => x.id !== b);

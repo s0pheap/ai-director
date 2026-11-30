@@ -67,8 +67,16 @@ def save(changes: dict[str, Any], state_dir: Path | None = None) -> dict[str, An
     return current
 
 
+# Offered as a list in Settings (any other alias or model id still works when saved).
+CHOICES: dict[str, list[dict[str, str]]] = {
+    "model": [{"value": "", "label": "Claude Code's default"}, {"value": "sonnet", "label": "Sonnet (balanced)"},
+              {"value": "opus", "label": "Opus (most capable)"}, {"value": "haiku", "label": "Haiku (fastest)"}],
+}
+
+
 def describe() -> list[dict[str, Any]]:
-    return [{"name": name, "default": d, "kind": kind, "min": lo, "max": hi, "label": label, "help": help_}
+    return [{"name": name, "default": d, "kind": kind, "min": lo, "max": hi, "label": label, "help": help_,
+             **({"choices": CHOICES[name]} if name in CHOICES else {})}
             for name, (d, kind, lo, hi, label, help_) in FIELDS.items()]
 
 

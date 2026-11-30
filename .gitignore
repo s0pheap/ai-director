@@ -120,3 +120,4 @@ gfpgan/
 # OpenMontage Desktop local state (sessions, inbox, approvals)
 .desktop/
 desktop/ui/dist/
+installer/Output/

@@ -11,17 +11,25 @@ import { Button, Empty, Field, Icon, Modal, Pill, Progress, Segmented, Spinner, 
 import type { Theme } from "../../ui";
 import "./settings.css";
 
-type Tab = "keys" | "app" | "tools" | "env";
+import { UpdatesPanel } from "./UpdatesPanel";
+
+type Tab = "keys" | "app" | "tools" | "env" | "updates";
 const TABS: { id: Tab; label: string }[] = [
   { id: "keys", label: "Provider keys" },
   { id: "app", label: "App" },
   { id: "tools", label: "Tools" },
   { id: "env", label: "Import / export" },
+  { id: "updates", label: "Updates" },
 ];
+/** #/settings/updates opens that tab */
+const tabFromHash = (): Tab => {
+  const want = location.hash.split("/")[2];
+  return TABS.some((t) => t.id === want) ? (want as Tab) : "keys";
+};
 
 export function SettingsScreen() {
   const { refreshSetup } = useApp();
-  const [tab, setTab] = useState<Tab>("keys");
+  const [tab, setTab] = useState<Tab>(tabFromHash);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [tools, setTools] = useState<Tools | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +107,7 @@ export function SettingsScreen() {
       )}
       {tab === "tools" && <ToolsPanel tools={tools} onRefresh={async () => { await api.refreshTools(); await loadTools(); followTools(); }} />}
       {settings && tab === "env" && <EnvPanel settings={settings} onImported={() => { load(); followTools(); }} />}
+      {tab === "updates" && <UpdatesPanel />}
     </div>
   );
 }
@@ -370,7 +379,12 @@ function AppPanel({ settings, onSaved }: { settings: Settings; onSaved: (app: Ap
             const err = problem(f);
             return (
               <Field key={f.name} label={f.label} help={f.help} htmlFor={id} error={err}>
-                {f.kind === "bool" ? (
+                {f.choices ? (
+                  <select id={id} className="select" value={draft[f.name] ?? ""} onChange={(e) => setDraft((d) => ({ ...d, [f.name]: e.target.value }))}>
+                    {f.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                    {!f.choices.some((c) => c.value === (draft[f.name] ?? "")) && <option value={draft[f.name]}>{draft[f.name]}</option>}
+                  </select>
+                ) : f.kind === "bool" ? (
                   <select id={id} className="select" value={draft[f.name]} onChange={(e) => setDraft((d) => ({ ...d, [f.name]: e.target.value }))}>
                     <option value="true">On</option>
                     <option value="false">Off</option>

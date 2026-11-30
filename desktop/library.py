@@ -116,6 +116,12 @@ def lemo_styles(state_dir: Path | None = None) -> list[dict[str, Any]]:
     return out
 
 
+def srt_to_vtt(srt: str) -> str:
+    """SubRip to WebVTT: a header, and '.' instead of ',' in the timestamps."""
+    body = re.sub(r"(\d{2}:\d{2}:\d{2}),(\d{3})", r"\1.\2", srt.replace("\r\n", "\n").strip())
+    return "WEBVTT\n\n" + body + "\n"
+
+
 def lemo_file(slug: str, kind: str) -> Path | None:
     """The poster or subtitles of an installed style (only those two files, only valid slugs)."""
     lib = lemo_home()

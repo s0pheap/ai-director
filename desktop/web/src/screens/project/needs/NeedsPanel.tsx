@@ -75,6 +75,37 @@ export function NeedsPanel({ project, board, reloadBoard }: TabProps) {
           )}
         </div>
       )}
+      <ForgetAlways project={project} tick={cards} />
+    </div>
+  );
+}
+
+/** "Always allow" answers this project remembers, and a way to forget them. */
+function ForgetAlways({ project, tick }: { project: string; tick: unknown }) {
+  const toast = useToast();
+  const [count, setCount] = useState(0);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.approvals(project).then((r) => setCount(r.rules.length)).catch(() => {});
+  }, [project, tick]);
+  if (!count) return null;
+  const forget = async () => {
+    setBusy(true);
+    try {
+      await api.forgetApprovals(project);
+      setCount(0);
+      toast("Forgotten: the agent asks again next time.");
+    } catch (e) {
+      toast(errorText(e), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="needs-always">
+      <Icon name="shield" size={13} />
+      <span>{count === 1 ? "1 thing is" : `${count} things are`} always allowed in this project.</span>
+      <Button size="sm" variant="ghost" busy={busy} onClick={forget}>Forget</Button>
     </div>
   );
 }

@@ -11,21 +11,54 @@ them. Install them with ``pip install -r requirements-desktop.txt``.
 
 from __future__ import annotations
 
+import sys
 import threading
+from pathlib import Path
 from typing import Callable
 
 TITLE = "AI Director"
 QUIT_WHILE_BUSY = "A video is being made. Quitting stops it. Quit anyway?"
 
 
-def _icon_image():
-    from PIL import Image, ImageDraw
+ICON = Path(__file__).resolve().parent / "assets" / "icon.ico"
+APP_ID = "AIDirector.Desktop"  # groups the window under its own taskbar button and icon
 
-    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((4, 4, 60, 60), radius=14, fill=(194, 84, 27, 255))
-    draw.polygon([(24, 18), (24, 46), (46, 32)], fill=(255, 255, 255, 255))  # a play mark
-    return image
+
+def _icon_image():
+    from PIL import Image
+
+    return Image.open(ICON).resize((64, 64))
+
+
+def use_own_taskbar_identity() -> None:
+    """Without this, Windows shows the window as python.exe (its icon, grouped with other Python)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        except Exception:  # noqa: BLE001 - cosmetic
+            pass
+
+
+def set_window_icon(title: str = TITLE) -> None:
+    """Put the app icon on the window's title bar and taskbar button (Windows)."""
+    if sys.platform != "win32" or not ICON.is_file():
+        return
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        user32.LoadImageW.restype = ctypes.c_void_p
+        hwnd = user32.FindWindowW(None, title)
+        if not hwnd:
+            return
+        for which, size in ((0, 16), (1, 32)):  # ICON_SMALL, ICON_BIG
+            icon = user32.LoadImageW(None, str(ICON), 1, size * 2 if which else size, size * 2 if which else size, 0x10)
+            if icon:
+                user32.SendMessageW(hwnd, 0x0080, which, ctypes.c_void_p(icon))  # WM_SETICON
+    except Exception:  # noqa: BLE001 - cosmetic
+        pass
 
 
 class Window:
@@ -44,7 +77,10 @@ class Window:
     def run(self, busy: Callable[[], bool]) -> None:
         import webview
 
-        self.window = webview.create_window(TITLE, self.url, width=1320, height=860, min_size=(720, 520))
+        use_own_taskbar_identity()
+        self.window = webview.create_window(TITLE, self.url, width=1320, height=860, min_size=(720, 520),
+                                            background_color="#0f0f0f")
+        self.window.events.shown += lambda: set_window_icon(TITLE)
         try:
             import pystray
 

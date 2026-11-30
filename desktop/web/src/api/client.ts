@@ -6,7 +6,7 @@
 
 import type {
   Board, BoardSummary, CardAnswer, ChatEvent, KeyCheck, Library, LookKind, PendingCard, ProjectEntry,
-  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings,
+  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus,
 } from "./types";
 import { mockFetch } from "./mock";
 
@@ -76,6 +76,8 @@ export const api = {
     post<{ ok: true }>(`/api/projects/${enc(p)}/answer/${enc(cardId)}`, answer),
   /** Remove the project from this PC: its files and its chat. Refused (409) while the agent works on it. */
   deleteProject: (p: string) => call<{ ok: true; deleted: string }>("DELETE", `/api/projects/${enc(p)}`),
+  /** What "Always allow" answers this project remembers. */
+  approvals: (p: string) => get<{ rules: unknown[] }>(`/api/projects/${enc(p)}/approvals`),
   forgetApprovals: (p: string) => call<{ ok: true }>("DELETE", `/api/projects/${enc(p)}/approvals`),
 
   // style library
@@ -99,6 +101,11 @@ export const api = {
   exportEnv: () => post<{ ok: true; exported: string[]; path: string }>("/api/settings/export"),
   tools: () => get<Tools>("/api/tools"),
   refreshTools: () => post<{ ok: true }>("/api/tools/refresh"),
+
+  // updates: this version, newer ones on GitHub, and updating (the app closes and reopens)
+  update: () => get<UpdateStatus>("/api/update"),
+  checkUpdate: () => post<UpdateStatus>("/api/update/check"),
+  runUpdate: () => post<{ ok: true; note: string }>("/api/update/run"),
 };
 
 /** A short, readable message for any error thrown by `api`. */

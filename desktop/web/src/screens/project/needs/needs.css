@@ -60,3 +60,6 @@
   .needs-card { flex: 0 0 min(300px, 86%); scroll-snap-align: start; }
   .needs-calm { margin: 0 var(--pad) 14px; padding: 10px 12px; }
 }
+
+.needs-always { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 10px 2px 0; color: var(--muted); font-size: var(--fs-xs); border-top: 1px solid var(--line); }
+.needs-always span { flex: 1; }

@@ -51,8 +51,12 @@ export function Icon({ name, size = 16, className = "" }: { name: IconName; size
 export function Logo({ size = 22 }: { size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <rect x="1" y="1" width="22" height="22" rx="6" fill="var(--ember)" />
-      <path d="M9.5 7.2v9.6l7.6-4.8z" fill="var(--ember-ink)" />
+      {/* the app icon (desktop/assets/icon.png): ember tile, clapperboard, play mark */}
+      <rect x="1" y="1" width="22" height="22" rx="5.5" fill="var(--ember)" />
+      <path d="M5.5 7.3l12.6-2.6.45 2.2L5.95 9.5z" fill="#fff" />
+      <path d="M8 6.8l1.6-.33-1 2.3-1.6.33zM11.2 6.15l1.6-.33-1 2.3-1.6.33zM14.4 5.5l1.6-.33-1 2.3-1.6.33z" fill="#22120a" />
+      <rect x="5.4" y="10.1" width="13.2" height="8.6" rx="1.3" fill="#fff" />
+      <path d="M10.4 12.1v4.6l4-2.3z" fill="var(--ember)" />
     </svg>
   );
 }
