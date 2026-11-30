@@ -1,15 +1,20 @@
-"""Khmer narration from the team's own VoxCPM2 server, with word timings from its aligner.
+"""Khmer narration from the team's VoxCPM2 server (with fine-tuned voices), plus word timings from
+the Khmer forced aligner.
 
-The two servers run on the team's lab network (no key, no cost). Their addresses come from the
+Both servers run on the team's lab network and each has its own key. Everything comes from the
 settings, never from this file:
 
-    VOXCPM_TTS_URL     narration server   GET /health, POST /tts, POST /tts/clone
-    VOXCPM_ALIGN_URL   aligner            POST /align
-    VOXCPM_ALIGN_TAU   aligner threshold  (same value as the lab app's TAU)
+    VOXCPM_TTS_URL         narration server, e.g. http://<host>:8808   GET /health, POST /tts, /tts/clone
+    VOXCPM_TTS_API_KEY     its key (X-API-Key)
+    VOXCPM_ALIGN_URL       aligner, e.g. http://<host>:8809             POST /align
+    VOXCPM_ALIGN_API_KEY   its key (the TTS key does not work here)
+    VOXCPM_ALIGN_TAU       optional pass mark for the aligner score (0-1)
 
-/tts answers a 48 kHz mono WAV (X-Audio-Duration header: its length). /tts/clone is a form with
-text, model, seed, denoise and reference_audio (a 6-9 s clip). /align takes a form with audio, text,
-tau and normalize and answers {avg_score, passed, words: [{start, end, ...}]}.
+/tts answers a 48 kHz mono 16-bit WAV (headers X-Audio-Duration, X-Model). The voices ("models": base and
+the LoRAs such as opal) are listed by /health and change on the server, so they are read, not hard-coded.
+The server splits long text into sentences itself (split_sentences); text over 5000 characters is sent in
+parts here and the parts joined. /align answers per-word start/end, actual_start/actual_end (the sound
+itself: use these for subtitles) and a score.
 """
 
 from __future__ import annotations
@@ -38,18 +43,28 @@ from tools.base_tool import (
 )
 
 ENV_TTS = "VOXCPM_TTS_URL"
+ENV_TTS_KEY = "VOXCPM_TTS_API_KEY"
 ENV_ALIGN = "VOXCPM_ALIGN_URL"
+ENV_ALIGN_KEY = "VOXCPM_ALIGN_API_KEY"
 ENV_TAU = "VOXCPM_ALIGN_TAU"
-DEFAULT_MODEL = "base"
-DEFAULT_SEED = 1
-MAX_CHARS = 400          # one /tts request; longer text is split on sentence ends and joined
-CLONE_CLIP_S = (6.0, 9.0)
+MAX_CHARS = 5000          # one /tts request
+MAX_ALIGN_CHARS = 20000   # one /align request
+SPLIT_OVER = 200          # longer text: let the server speak it sentence by sentence
+TTS_TIMEOUT = (5, 300)    # (connect, read) seconds: the server works one request at a time
+ALIGN_TIMEOUT = (5, 120)
+BACKOFF = (3, 10, 30)     # waits between tries when the server is restarting (it loads for ~3 minutes)
 INSTALL = (
-    "Set VOXCPM_TTS_URL (and VOXCPM_ALIGN_URL for word timings) to the lab servers, e.g. in the desktop "
-    "app's Settings > Lab voice. The PC must be on the lab network."
+    "Set VOXCPM_TTS_URL and VOXCPM_TTS_API_KEY (and VOXCPM_ALIGN_URL + VOXCPM_ALIGN_API_KEY for word timings) "
+    "in the desktop app's Settings > Lab voice. The PC must be on the lab network."
 )
 
 _SENTENCE = re.compile(r"(?<=[។៕.!?])\s*|\n{2,}")
+
+
+class ServerError(RuntimeError):
+    def __init__(self, status: int, detail: str):
+        super().__init__(detail)
+        self.status = status
 
 
 def _url(env: str) -> str | None:
@@ -57,15 +72,21 @@ def _url(env: str) -> str | None:
     return value if value.startswith(("http://", "https://")) else None
 
 
+def _headers(env_key: str) -> dict[str, str]:
+    key = (os.environ.get(env_key) or "").strip()
+    return {"X-API-Key": key} if key else {}
+
+
 def tau() -> float | None:
     try:
-        return float(os.environ[ENV_TAU])
+        value = float(os.environ[ENV_TAU])
     except (KeyError, ValueError):
         return None
+    return value if 0.0 <= value <= 1.0 else None
 
 
 def split_text(text: str, limit: int = MAX_CHARS) -> list[str]:
-    """Sentence-sized chunks (Khmer ។ ៕ and . ! ?), each at most `limit` characters."""
+    """Parts of at most `limit` characters, cut at sentence ends (Khmer ។ ៕ and . ! ?)."""
     text = text.strip()
     if len(text) <= limit:
         return [text] if text else []
@@ -109,8 +130,7 @@ def join_wavs(parts: list[bytes], path: Path) -> float:
                     out.setframerate(p[2])
                 elif p != params:
                     raise ValueError(f"takes differ in format: {p} vs {params}")
-                chunk = take.readframes(take.getnframes())
-                out.writeframes(chunk)
+                out.writeframes(take.readframes(take.getnframes()))
                 frames += take.getnframes()
     return frames / params[2] if params else 0.0
 
@@ -120,15 +140,55 @@ def wav_seconds(data: bytes) -> float:
         return take.getnframes() / take.getframerate()
 
 
+def _detail(response) -> str:
+    try:
+        detail = response.json().get("detail")
+    except Exception:  # noqa: BLE001 - not JSON
+        return (response.text or "")[:300]
+    if isinstance(detail, list):  # 422: [{loc, msg, type}]
+        return "; ".join(f"{'.'.join(str(x) for x in d.get('loc', [])[1:])}: {d.get('msg')}" for d in detail)[:300]
+    return str(detail)[:300]
+
+
+def post(url: str, env_key: str, timeout: tuple[int, int], sleep=time.sleep, **kwargs: Any):
+    """POST with the service's key. Retries a server that is restarting (connection refused, 502/503)
+    and a 500 once; never retries 400/401/422."""
+    import requests
+
+    tries_500 = 0
+    for attempt in range(len(BACKOFF) + 1):
+        try:
+            r = requests.post(url, headers=_headers(env_key), timeout=timeout, **kwargs)
+        except requests.ConnectionError as exc:  # refused / unreachable (a read timeout is not retried: it may still be working)
+            if attempt == len(BACKOFF):
+                raise ServerError(0, f"can't reach {url.rsplit('/', 1)[0]} (is this PC on the lab network?): {exc}") from exc
+            sleep(BACKOFF[attempt])
+            continue
+        if r.status_code == 200:
+            return r
+        if r.status_code in (502, 503) and attempt < len(BACKOFF):
+            sleep(BACKOFF[attempt])
+            continue
+        if r.status_code == 500 and tries_500 == 0:
+            tries_500 += 1
+            sleep(BACKOFF[0])
+            continue
+        detail = _detail(r)
+        if r.status_code == 401:
+            detail = f"the server refused the key ({detail}): check {env_key} in Settings"
+        raise ServerError(r.status_code, detail)
+    raise ServerError(503, "the server is still starting; try again in a few minutes")
+
+
 class VoxCPMTTS(BaseTool):
     name = "voxcpm_tts"
-    version = "0.1.0"
+    version = "0.2.0"
     tier = ToolTier.VOICE
     capability = "tts"
     provider = "voxcpm"
     stability = ToolStability.EXPERIMENTAL
     execution_mode = ExecutionMode.SYNC
-    determinism = Determinism.STOCHASTIC  # repeatable with the same seed
+    determinism = Determinism.STOCHASTIC  # repeatable with a fixed seed
     runtime = ToolRuntime.LOCAL  # the team's own servers on the lab network: free
 
     dependencies = [f"env:{ENV_TTS}"]
@@ -138,43 +198,52 @@ class VoxCPMTTS(BaseTool):
     capabilities = ["text_to_speech", "voice_cloning", "word_timestamps"]
     supports = {
         "voice_cloning": True,
+        "voice_selection": True,
         "word_timestamps": True,
         "long_text_chunking": True,
-        "multilingual": True,
+        "multilingual": False,
         "khmer": True,
     }
     best_for = [
-        "Khmer narration (the team's VoxCPM2 model)",
-        "a cloned voice from a 6-9 second reference clip",
-        "word timings for Khmer captions and cuts (aligner)",
-        "free, repeatable takes (same seed, same take)",
+        "Khmer narration with the team's fine-tuned voices (list_models shows them, e.g. opal)",
+        "a cloned voice from a clean 3-15 second reference clip",
+        "word timings for Khmer subtitles and cuts (forced aligner), and checking a take says its script",
+        "free takes, repeatable with a fixed seed",
     ]
-    not_good_for = ["use outside the lab network", "multi-speaker dialogue in one request"]
+    not_good_for = ["languages other than Khmer", "use outside the lab network", "several speakers in one request"]
 
     input_schema = {
         "type": "object",
         "properties": {
-            "operation": {"type": "string", "enum": ["generate", "clone", "align", "health"], "default": "generate",
+            "operation": {"type": "string", "enum": ["generate", "clone", "align", "list_models", "health"],
+                          "default": "generate",
                           "description": "generate: speak text. clone: speak text in the voice of reference_audio. "
-                                         "align: word timings for an existing audio file. health: is the server up."},
-            "text": {"type": "string", "description": "Text to speak (or, for align, the text that was spoken)."},
-            "model": {"type": "string", "default": DEFAULT_MODEL, "description": "Server model name."},
-            "seed": {"type": "integer", "default": DEFAULT_SEED, "description": "Same seed + text = same take."},
-            "normalize": {"type": "boolean", "default": True, "description": "Normalize numbers and symbols in the text."},
-            "reference_audio": {"type": "string", "description": "clone: path to a clean 6-9 s clip of the voice."},
-            "denoise": {"type": "boolean", "default": True, "description": "clone: clean the reference clip first."},
-            "audio_path": {"type": "string", "description": "align: the .wav to time."},
+                                         "align: word timings for an existing audio file. list_models: the voices."},
+            "text": {"type": "string", "description": "Khmer text to speak (or, for align, the whole transcript of the audio)."},
+            "model": {"type": "string", "description": "Voice: 'base' or a fine-tuned voice from list_models. "
+                                                       "Empty: the server's default voice."},
+            "voice": {"type": "string", "description": "Alias for model."},
+            "seed": {"type": "integer", "description": "Fixed seed: same text + seed = same take. Empty: a new take each time."},
+            "normalize": {"type": "boolean", "default": True, "description": "Spell out numbers, dates and currency."},
+            "split_sentences": {"type": "boolean",
+                                "description": "Speak sentence by sentence (default: on for text over 200 characters)."},
+            "cfg_value": {"type": "number", "minimum": 0.5, "maximum": 5.0, "description": "Guidance, default 2.0."},
+            "inference_timesteps": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Default 10."},
+            "reference_audio": {"type": "string", "description": "clone: path to clean speech of one speaker, 3-15 s."},
+            "denoise": {"type": "boolean", "default": True, "description": "clone: clean the reference first."},
+            "audio_path": {"type": "string", "description": "align: the audio file to time."},
             "align": {"type": "boolean", "default": False,
-                      "description": "generate/clone: also return word timings (needs VOXCPM_ALIGN_URL)."},
+                      "description": "generate/clone: also return word timings (needs the aligner settings)."},
             "output_path": {"type": "string", "description": ".wav (native, 48 kHz mono) or .mp3 (ffmpeg)."},
         },
     }
 
     resource_profile = ResourceProfile(cpu_cores=1, ram_mb=256, vram_mb=0, disk_mb=100, network_required=True)
-    retry_policy = RetryPolicy(max_retries=1, retryable_errors=["timeout", "connection"])
-    idempotency_key_fields = ["operation", "text", "model", "seed", "normalize", "reference_audio", "denoise"]
+    retry_policy = RetryPolicy(max_retries=0, retryable_errors=[])  # post() retries what is worth retrying
+    idempotency_key_fields = ["operation", "text", "model", "voice", "seed", "normalize", "split_sentences",
+                              "cfg_value", "inference_timesteps", "reference_audio", "denoise"]
     side_effects = ["writes an audio file to output_path", "calls the team's lab voice server"]
-    user_visible_verification = ["Listen for mispronounced words; check align 'passed' and avg_score"]
+    user_visible_verification = ["Listen for misread words; with align, check avg_score and low-scoring words"]
 
     _health: tuple[float, bool] | None = None
 
@@ -190,8 +259,8 @@ class VoxCPMTTS(BaseTool):
         try:
             import requests
 
-            ok = requests.get(f"{base}/health", timeout=2).ok
-        except Exception:  # noqa: BLE001 - off the lab network, server down
+            ok = requests.get(f"{base}/health", headers=_headers(ENV_TTS_KEY), timeout=3).ok
+        except Exception:  # noqa: BLE001 - off the lab network, server down or starting
             ok = False
         VoxCPMTTS._health = (now, ok)
         return ok
@@ -203,40 +272,52 @@ class VoxCPMTTS(BaseTool):
         return 0.0
 
     def estimate_runtime(self, inputs: dict[str, Any]) -> float:
-        return 5.0 + len(inputs.get("text") or "") / 20.0
+        return 10.0 + len(inputs.get("text") or "") / 15.0
 
     # ------------------------------------------------------------------ calls
-    @staticmethod
-    def _post(url: str, **kwargs: Any):
+    def _health_info(self) -> dict[str, Any]:
         import requests
 
-        r = requests.post(url, timeout=kwargs.pop("timeout", 300), **kwargs)
+        r = requests.get(f"{_url(ENV_TTS)}/health", headers=_headers(ENV_TTS_KEY), timeout=TTS_TIMEOUT)
         if not r.ok:
-            raise RuntimeError(f"{url.rsplit('/', 1)[-1]} answered {r.status_code}: {r.text[:300]}")
-        return r
+            raise ServerError(r.status_code, _detail(r))
+        return r.json()
 
-    def _speak(self, text: str, inputs: dict[str, Any], clip: Path | None) -> bytes:
+    def _fields(self, inputs: dict[str, Any], text: str) -> dict[str, Any]:
+        fields: dict[str, Any] = {"text": text, "normalize": bool(inputs.get("normalize", True))}
+        model = inputs.get("model") or inputs.get("voice")
+        if model:
+            fields["model"] = str(model)
+        split = inputs.get("split_sentences")
+        fields["split_sentences"] = bool(split) if split is not None else len(text) > SPLIT_OVER
+        if fields["split_sentences"]:
+            fields["match_loudness"] = True
+        for name in ("cfg_value", "inference_timesteps", "seed"):
+            if inputs.get(name) is not None:
+                fields[name] = inputs[name]
+        return fields
+
+    def _speak(self, text: str, inputs: dict[str, Any], clip: Path | None):
         base = _url(ENV_TTS)
-        model = str(inputs.get("model") or DEFAULT_MODEL)
-        seed = int(inputs.get("seed", DEFAULT_SEED))
+        fields = self._fields(inputs, text)
         if clip is None:
-            body = {"text": text, "model": model, "seed": seed, "normalize": bool(inputs.get("normalize", True))}
-            return self._post(f"{base}/tts", json=body).content
+            return post(f"{base}/tts", ENV_TTS_KEY, TTS_TIMEOUT, json=fields)
+        form = {k: ("true" if v is True else "false" if v is False else str(v)) for k, v in fields.items()}
+        form["denoise"] = "true" if inputs.get("denoise", True) else "false"
         with clip.open("rb") as fh:
-            form = {"text": text, "model": model, "seed": str(seed),
-                    "denoise": "true" if inputs.get("denoise", True) else "false"}
-            return self._post(f"{base}/tts/clone", data=form,
-                              files={"reference_audio": (clip.name, fh, "audio/wav")}).content
+            return post(f"{base}/tts/clone", ENV_TTS_KEY, TTS_TIMEOUT, data=form,
+                        files={"reference_audio": (clip.name, fh, "application/octet-stream")})
 
-    def _align(self, audio: bytes, text: str, normalize: bool = True) -> dict[str, Any]:
+    def _align(self, audio: bytes, text: str, normalize: bool = True, name: str = "take.wav") -> dict[str, Any]:
         base = _url(ENV_ALIGN)
         if not base:
-            raise RuntimeError(f"{ENV_ALIGN} is not set: word timings need the aligner")
-        value = tau()
-        if value is None:
-            raise RuntimeError(f"{ENV_TAU} is not set: use the same value as the lab app's TAU")
-        form = {"text": text, "tau": str(value), "normalize": "true" if normalize else "false"}
-        return self._post(f"{base}/align", data=form, files={"audio": ("take.wav", audio, "audio/wav")}).json()
+            raise ServerError(0, f"{ENV_ALIGN} is not set: word timings need the aligner")
+        form = {"text": text, "normalize": "true" if normalize else "false"}
+        if tau() is not None:
+            form["tau"] = str(tau())
+        r = post(f"{base}/align", ENV_ALIGN_KEY, ALIGN_TIMEOUT, data=form,
+                 files={"audio": (name, audio, "application/octet-stream")})
+        return r.json()
 
     # ------------------------------------------------------------------ main
     def execute(self, inputs: dict[str, Any]) -> ToolResult:
@@ -244,14 +325,25 @@ class VoxCPMTTS(BaseTool):
         start = time.time()
         if op == "health":
             VoxCPMTTS._health = None
-            return ToolResult(success=True, data={"tts": self._reachable(), "tts_url_set": bool(_url(ENV_TTS)),
-                                                  "align_url_set": bool(_url(ENV_ALIGN)), "tau_set": tau() is not None})
+            return ToolResult(success=True, data={
+                "tts": self._reachable(), "tts_url_set": bool(_url(ENV_TTS)), "tts_key_set": bool(_headers(ENV_TTS_KEY)),
+                "align_url_set": bool(_url(ENV_ALIGN)), "align_key_set": bool(_headers(ENV_ALIGN_KEY)), "tau": tau()})
         if op == "align":
             return self._run_align(inputs, start)
-        if op not in ("generate", "clone"):
-            return ToolResult(success=False, error=f"unknown operation {op!r}")
         if not _url(ENV_TTS):
             return ToolResult(success=False, error=f"{ENV_TTS} is not set. {INSTALL}")
+        if op == "list_models":
+            try:
+                info = self._health_info()
+            except Exception as exc:  # noqa: BLE001
+                return ToolResult(success=False, error=f"VoxCPM: {exc}")
+            if "models" not in info:
+                return ToolResult(success=False, error=f"the server didn't list its voices: check {ENV_TTS_KEY} in Settings")
+            return ToolResult(success=True, data={"provider": "voxcpm", "models": info["models"],
+                                                  "default_model": info.get("default_model"),
+                                                  "sample_rate": info.get("sample_rate")})
+        if op not in ("generate", "clone"):
+            return ToolResult(success=False, error=f"unknown operation {op!r}")
 
         text = str(inputs.get("text") or "").strip()
         if not text:
@@ -260,41 +352,38 @@ class VoxCPMTTS(BaseTool):
         if op == "clone":
             clip = Path(str(inputs.get("reference_audio") or ""))
             if not clip.is_file():
-                return ToolResult(success=False, error="clone needs reference_audio: a 6-9 s .wav clip of the voice")
+                return ToolResult(success=False, error="clone needs reference_audio: clean speech of one speaker, 3-15 s")
 
         output = Path(inputs.get("output_path") or "voxcpm_tts.wav")
         suffix = output.suffix.lower() or ".wav"
         if suffix not in (".wav", ".mp3"):
             return ToolResult(success=False, error="output_path must end in .wav or .mp3")
 
-        chunks = split_text(text)
+        parts = split_text(text)
         takes: list[bytes] = []
-        words: list[dict[str, Any]] = []
-        scores: list[float] = []
-        passed = True
-        offset = 0.0
+        model_used = None
         try:
-            for chunk in chunks:
-                audio = self._speak(chunk, inputs, clip)
-                if not audio:
-                    raise RuntimeError("the server returned no audio")
-                takes.append(audio)
-                if inputs.get("align"):
-                    timing = self._align(audio, chunk, bool(inputs.get("normalize", True)))
-                    for w in timing.get("words") or []:
-                        w = dict(w)
-                        for k in ("start", "end"):
-                            if isinstance(w.get(k), (int, float)):
-                                w[k] = round(w[k] + offset, 3)
-                        words.append(w)
-                    if isinstance(timing.get("avg_score"), (int, float)):
-                        scores.append(float(timing["avg_score"]))
-                    passed = passed and bool(timing.get("passed", True))
-                offset += wav_seconds(audio)
+            for part in parts:
+                r = self._speak(part, inputs, clip)
+                if not r.content:
+                    raise ServerError(500, "the server returned no audio")
+                takes.append(r.content)
+                model_used = r.headers.get("X-Model") or model_used
             wav_path = output if suffix == ".wav" else output.with_suffix(".wav")
             duration = join_wavs(takes, wav_path)
         except Exception as exc:  # noqa: BLE001
             return ToolResult(success=False, error=f"VoxCPM failed: {exc}")
+
+        data: dict[str, Any] = {
+            "provider": "voxcpm", "operation": op, "model": model_used or inputs.get("model") or inputs.get("voice"),
+            "seed": inputs.get("seed"), "output": str(wav_path), "format": "wav",
+            "duration_seconds": round(duration, 3), "requests": len(parts),
+        }
+        if inputs.get("align"):
+            try:
+                data["alignment"] = self._align_takes(takes, parts, bool(inputs.get("normalize", True)))
+            except Exception as exc:  # noqa: BLE001 - the audio is fine; say why timings are missing
+                data["alignment_error"] = str(exc)
 
         final = wav_path
         if suffix == ".mp3":
@@ -307,26 +396,48 @@ class VoxCPMTTS(BaseTool):
                 return ToolResult(success=False, artifacts=[str(wav_path)], error=f"ffmpeg failed: {proc.stderr[-500:]}")
             wav_path.unlink(missing_ok=True)
             final = output
-
-        data: dict[str, Any] = {
-            "provider": "voxcpm", "operation": op, "model": str(inputs.get("model") or DEFAULT_MODEL),
-            "seed": int(inputs.get("seed", DEFAULT_SEED)), "output": str(final), "format": suffix.lstrip("."),
-            "duration_seconds": round(duration, 3), "chunks": len(chunks),
-        }
-        if inputs.get("align"):
-            data["alignment"] = {"words": words, "passed": passed,
-                                 "avg_score": round(sum(scores) / len(scores), 4) if scores else None}
+            data.update(output=str(final), format="mp3")
         return ToolResult(success=True, data=data, artifacts=[str(final)], cost_usd=0.0,
                           duration_seconds=round(time.time() - start, 2), model=data["model"])
+
+    def _align_takes(self, takes: list[bytes], parts: list[str], normalize: bool) -> dict[str, Any]:
+        """Align each take with its text and lay the words on one timeline."""
+        words: list[dict[str, Any]] = []
+        scores: list[tuple[float, int]] = []
+        aligned: list[str] = []
+        offset = 0.0
+        passed: bool | None = None
+        for audio, text in zip(takes, parts):
+            result = self._align(audio, text, normalize)
+            for w in result.get("words") or []:
+                w = dict(w)
+                for k in ("start", "end", "actual_start", "actual_end"):
+                    if isinstance(w.get(k), (int, float)):
+                        w[k] = round(w[k] + offset, 3)
+                words.append(w)
+            if isinstance(result.get("avg_score"), (int, float)):
+                scores.append((float(result["avg_score"]), int(result.get("num_words") or 1)))
+            if result.get("passed") is not None:
+                passed = bool(result["passed"]) if passed is None else passed and bool(result["passed"])
+            aligned.append(str(result.get("text") or text))
+            offset += wav_seconds(audio)
+        total = sum(n for _, n in scores)
+        avg = round(sum(s * n for s, n in scores) / total, 4) if total else None
+        low = [w for w in words if isinstance(w.get("score"), (int, float)) and w["score"] < 0.5]
+        return {"avg_score": avg, "passed": passed, "tau": tau(), "num_words": len(words), "text": " ".join(aligned),
+                "words": words, "low_score_words": [{"text": w.get("text"), "actual_start": w.get("actual_start"),
+                                                     "score": w.get("score")} for w in low[:20]]}
 
     def _run_align(self, inputs: dict[str, Any], start: float) -> ToolResult:
         audio = Path(str(inputs.get("audio_path") or ""))
         text = str(inputs.get("text") or "").strip()
         if not audio.is_file() or not text:
-            return ToolResult(success=False, error="align needs audio_path (an existing .wav) and text")
+            return ToolResult(success=False, error="align needs audio_path (an existing audio file) and its whole transcript as text")
+        if len(text) > MAX_ALIGN_CHARS:
+            return ToolResult(success=False, error=f"text is over {MAX_ALIGN_CHARS} characters: align the recording in parts")
         try:
-            timing = self._align(audio.read_bytes(), text, bool(inputs.get("normalize", True)))
+            timing = self._align(audio.read_bytes(), text, bool(inputs.get("normalize", True)), audio.name)
         except Exception as exc:  # noqa: BLE001
             return ToolResult(success=False, error=f"VoxCPM align failed: {exc}")
-        return ToolResult(success=True, data={"provider": "voxcpm", "operation": "align", **timing},
+        return ToolResult(success=True, data={"provider": "voxcpm", "operation": "align", "tau": tau(), **timing},
                           cost_usd=0.0, duration_seconds=round(time.time() - start, 2))

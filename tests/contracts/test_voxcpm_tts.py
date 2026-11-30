@@ -1,4 +1,4 @@
-"""Contract tests for voxcpm_tts (the team's lab VoxCPM2 narration + aligner). No network."""
+"""Contract tests for voxcpm_tts (the team's Khmer VoxCPM2 server + forced aligner). No network."""
 
 from __future__ import annotations
 
@@ -23,13 +23,17 @@ def make_wav(seconds: float, rate: int = 48000) -> bytes:
 
 
 class Resp:
-    def __init__(self, content=b"", payload=None, status=200):
+    def __init__(self, content=b"", payload=None, status=200, headers=None):
         self.content, self._payload, self.status_code = content, payload, status
         self.ok = status < 400
+        self.headers = headers or {}
         self.text = str(payload)
 
     def json(self):
         return self._payload
+
+
+HEALTH = {"status": "ok", "models": ["base", "opal", "sopheap"], "default_model": "opal", "sample_rate": 48000}
 
 
 @pytest.fixture
@@ -37,83 +41,140 @@ def server(monkeypatch):
     import requests
 
     calls: list[dict] = []
+    script: list = []  # queued responses for the next posts (else the default answer)
 
-    def post(url, timeout=None, **kw):
-        calls.append({"url": url, **kw})
+    def post(url, headers=None, timeout=None, **kw):
+        calls.append({"url": url, "headers": headers, "timeout": timeout, **kw})
+        if script:
+            nxt = script.pop(0)
+            if isinstance(nxt, Exception):
+                raise nxt
+            return nxt
         if url.endswith("/tts") or url.endswith("/tts/clone"):
-            return Resp(make_wav(1.0))
+            return Resp(make_wav(1.0), headers={"X-Model": "opal", "X-Audio-Duration": "1.000"})
         if url.endswith("/align"):
-            return Resp(payload={"avg_score": 0.9, "passed": True, "words": [{"word": "x", "start": 0.1, "end": 0.4}]})
-        return Resp(status=404)
+            return Resp(payload={"text": "x", "duration": 1.0, "num_words": 2, "avg_score": 0.9, "passed": True, "words": [
+                {"text": "a", "start": 0.0, "end": 0.5, "actual_start": 0.1, "actual_end": 0.4, "score": 0.95},
+                {"text": "b", "start": 0.5, "end": 1.0, "actual_start": 0.6, "actual_end": 0.9, "score": 0.3}]})
+        return Resp(status=404, payload={"detail": "nope"})
+
+    def get(url, headers=None, timeout=None):
+        calls.append({"url": url, "headers": headers, "get": True})
+        return Resp(payload=HEALTH if headers else {"status": "ok"})
 
     monkeypatch.setattr(requests, "post", post)
-    monkeypatch.setattr(requests, "get", lambda url, timeout=None: Resp())
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(vox, "BACKOFF", (0, 0, 0))
     monkeypatch.setenv(vox.ENV_TTS, "http://lab.test:8808/")
+    monkeypatch.setenv(vox.ENV_TTS_KEY, "tts-key")
     monkeypatch.setenv(vox.ENV_ALIGN, "http://lab.test:8809")
-    monkeypatch.setenv(vox.ENV_TAU, "0.42")
+    monkeypatch.setenv(vox.ENV_ALIGN_KEY, "align-key")
+    monkeypatch.delenv(vox.ENV_TAU, raising=False)
     VoxCPMTTS._health = None
-    return calls
+    return calls, script
 
 
-def test_split_text_khmer_sentences():
-    text = "ក" * 300 + "។ " + "ខ" * 300 + "។"
-    chunks = split_text(text, limit=400)
-    assert len(chunks) == 2 and all(len(c) <= 400 for c in chunks)
+def test_split_text_only_over_the_request_limit():
     assert split_text("សួស្តី") == ["សួស្តី"] and split_text("  ") == []
-    assert all(len(c) <= 100 for c in split_text("ក" * 450, limit=100))
+    text = "ក" * 3000 + "។ " + "ខ" * 3000 + "។"
+    parts = split_text(text)
+    assert len(parts) == 2 and all(len(p) <= vox.MAX_CHARS for p in parts)
 
 
 def test_join_wavs(tmp_path):
-    out = tmp_path / "a.wav"
-    assert join_wavs([make_wav(1.0), make_wav(0.5)], out) == pytest.approx(1.5)
+    assert join_wavs([make_wav(1.0), make_wav(0.5)], tmp_path / "a.wav") == pytest.approx(1.5)
     with pytest.raises(ValueError):
         join_wavs([make_wav(1.0), make_wav(1.0, rate=24000)], tmp_path / "b.wav")
 
 
-def test_status_needs_url_and_server(monkeypatch, server):
+def test_status_needs_http_url(monkeypatch, server):
     assert VoxCPMTTS().get_status() == ToolStatus.AVAILABLE
-    monkeypatch.delenv(vox.ENV_TTS)
-    VoxCPMTTS._health = None
-    assert VoxCPMTTS().get_status() == ToolStatus.UNAVAILABLE
-    monkeypatch.setenv(vox.ENV_TTS, "file:///etc/passwd")  # only http(s)
-    assert VoxCPMTTS().get_status() == ToolStatus.UNAVAILABLE
+    for bad in ("", "file:///etc/passwd"):
+        monkeypatch.setenv(vox.ENV_TTS, bad)
+        VoxCPMTTS._health = None
+        assert VoxCPMTTS().get_status() == ToolStatus.UNAVAILABLE
 
 
-def test_generate_with_alignment_offsets_chunks(server, tmp_path):
-    text = "ក" * 300 + "។ " + "ខ" * 300 + "។"
-    r = VoxCPMTTS().execute({"text": text, "align": True, "seed": 7, "output_path": str(tmp_path / "n.wav")})
+def test_generate_sends_key_and_lets_the_server_split(server, tmp_path):
+    calls, _ = server
+    short = VoxCPMTTS().execute({"text": "សួស្តី។", "output_path": str(tmp_path / "s.wav")})
+    assert short.success, short.error
+    body = calls[-1]["json"]
+    assert calls[-1]["url"] == "http://lab.test:8808/tts" and calls[-1]["headers"] == {"X-API-Key": "tts-key"}
+    assert body == {"text": "សួស្តី។", "normalize": True, "split_sentences": False}  # no model: server default
+    assert calls[-1]["timeout"] == (5, 300)
+    assert short.data["model"] == "opal" and short.cost_usd == 0.0
+
+    long = VoxCPMTTS().execute({"text": "ក" * 300 + "។", "voice": "sopheap", "seed": 7,
+                                "output_path": str(tmp_path / "l.wav")})
+    body = calls[-1]["json"]
+    assert long.success and body["split_sentences"] and body["match_loudness"]
+    assert body["model"] == "sopheap" and body["seed"] == 7
+
+
+def test_alignment_uses_its_own_key_and_actual_times(server, tmp_path, monkeypatch):
+    calls, _ = server
+    monkeypatch.setenv(vox.ENV_TAU, "0.85")
+    text = "ក" * 3000 + "។ " + "ខ" * 3000 + "។"  # two requests: times run on
+    r = VoxCPMTTS().execute({"text": text, "align": True, "output_path": str(tmp_path / "n.wav")})
     assert r.success, r.error
-    assert r.data["chunks"] == 2 and r.data["duration_seconds"] == pytest.approx(2.0) and r.cost_usd == 0.0
-    tts = [c for c in server if c["url"].endswith("/tts")]
-    assert tts[0]["url"] == "http://lab.test:8808/tts"
-    assert tts[0]["json"] == {"text": "ក" * 300 + "។", "model": "base", "seed": 7, "normalize": True}
-    align = [c for c in server if c["url"].endswith("/align")]
-    assert align[0]["data"]["tau"] == "0.42" and "audio" in align[0]["files"]
-    words = r.data["alignment"]["words"]
-    assert [w["start"] for w in words] == [0.1, 1.1] and r.data["alignment"]["passed"]
+    align = [c for c in calls if c["url"].endswith("/align")]
+    assert len(align) == 2 and align[0]["headers"] == {"X-API-Key": "align-key"} and align[0]["data"]["tau"] == "0.85"
+    a = r.data["alignment"]
+    assert [w["actual_start"] for w in a["words"]] == [0.1, 0.6, 1.1, 1.6] and a["passed"] is True
+    assert a["avg_score"] == 0.9 and [w["text"] for w in a["low_score_words"]] == ["b", "b"]
 
 
-def test_clone_sends_reference_form(server, tmp_path):
-    clip = tmp_path / "ref.wav"
-    clip.write_bytes(make_wav(7.0))
-    r = VoxCPMTTS().execute({"operation": "clone", "text": "សួស្តី", "reference_audio": str(clip),
-                             "output_path": str(tmp_path / "c.wav")})
-    assert r.success, r.error
-    call = server[-1]
-    assert call["url"].endswith("/tts/clone") and call["data"]["denoise"] == "true"
-    assert "reference_audio" in call["files"]
-    assert not VoxCPMTTS().execute({"operation": "clone", "text": "x", "reference_audio": str(tmp_path / "no.wav")}).success
-
-
-def test_align_needs_tau_and_errors(monkeypatch, server, tmp_path):
+def test_no_tau_means_no_pass_mark(server, tmp_path):
+    calls, _ = server
     take = tmp_path / "t.wav"
     take.write_bytes(make_wav(1.0))
-    assert VoxCPMTTS().execute({"operation": "align", "audio_path": str(take), "text": "x"}).data["passed"]
-    monkeypatch.delenv(vox.ENV_TAU)
     r = VoxCPMTTS().execute({"operation": "align", "audio_path": str(take), "text": "x"})
-    assert not r.success and "VOXCPM_ALIGN_TAU" in r.error
-    monkeypatch.delenv(vox.ENV_TTS)
-    assert "VOXCPM_TTS_URL" in VoxCPMTTS().execute({"text": "x"}).error
+    assert r.success and "tau" not in calls[-1]["data"] and r.data["words"][1]["actual_end"] == 0.9
+
+
+def test_clone_is_a_form(server, tmp_path):
+    calls, _ = server
+    clip = tmp_path / "ref.wav"
+    clip.write_bytes(make_wav(5.0))
+    r = VoxCPMTTS().execute({"operation": "clone", "text": "សួស្តី", "model": "base", "reference_audio": str(clip),
+                             "output_path": str(tmp_path / "c.wav")})
+    assert r.success, r.error
+    call = calls[-1]
+    assert call["url"].endswith("/tts/clone") and "json" not in call
+    assert call["data"]["denoise"] == "true" and call["data"]["model"] == "base" and call["data"]["split_sentences"] == "false"
+    assert "reference_audio" in call["files"]
+
+
+def test_retries_a_restarting_server_but_not_bad_requests(server, tmp_path):
+    import requests
+
+    calls, script = server
+    script += [requests.ConnectionError("refused"), Resp(status=503, payload={"detail": "starting"})]
+    assert VoxCPMTTS().execute({"text": "x", "output_path": str(tmp_path / "a.wav")}).success
+    assert len([c for c in calls if c["url"].endswith("/tts")]) == 3
+
+    script += [Resp(status=401, payload={"detail": "invalid X-API-Key header"})]
+    r = VoxCPMTTS().execute({"text": "x", "output_path": str(tmp_path / "b.wav")})
+    assert not r.success and "VOXCPM_TTS_API_KEY" in r.error
+    n = len(calls)
+    script += [Resp(status=422, payload={"detail": [{"loc": ["body", "cfg_value"], "msg": "too big", "type": "x"}]})]
+    r = VoxCPMTTS().execute({"text": "x", "cfg_value": 9, "output_path": str(tmp_path / "c.wav")})
+    assert not r.success and "cfg_value: too big" in r.error and len(calls) == n + 1
+
+
+def test_list_models_reads_the_server(server, monkeypatch):
+    r = VoxCPMTTS().execute({"operation": "list_models"})
+    assert r.success and r.data["models"] == ["base", "opal", "sopheap"] and r.data["default_model"] == "opal"
+    monkeypatch.delenv(vox.ENV_TTS_KEY)  # without a key /health says only {"status": "ok"}
+    r = VoxCPMTTS().execute({"operation": "list_models"})
+    assert not r.success and "VOXCPM_TTS_API_KEY" in r.error
+
+
+def test_alignment_failure_keeps_the_audio(server, tmp_path, monkeypatch):
+    monkeypatch.delenv(vox.ENV_ALIGN)
+    r = VoxCPMTTS().execute({"text": "x", "align": True, "output_path": str(tmp_path / "a.wav")})
+    assert r.success and "VOXCPM_ALIGN_URL" in r.data["alignment_error"]
 
 
 def test_free_and_discovered():
