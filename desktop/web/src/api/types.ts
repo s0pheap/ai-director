@@ -364,3 +364,11 @@ export interface UpdateStatus {
   error: string | null;
   can_update: boolean;
 }
+
+/** POST /api/settings/import: what a .env file gave. */
+export interface ImportResult {
+  ok: true;
+  imported: string[];
+  unknown: string[];        // names the app has no setting for
+  missing_files: string[];  // file paths that don't exist on this PC (skipped)
+}

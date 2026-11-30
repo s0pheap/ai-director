@@ -13,7 +13,7 @@ const GROUPS: { id: SetupCheck["group"]; title: string; step: string; blurb: str
   { id: "claude", title: "Claude Code", step: "Claude", blurb: "The agent that plans and makes your videos, signed in with your own Claude account." },
   { id: "engine", title: "Video engine", step: "Programs", blurb: "The programs that cut, render and mix on this PC." },
   { id: "styles", title: "Styles", step: "Styles", blurb: "Ready-made looks to start a video from." },
-  { id: "providers", title: "Voices and pictures", step: "Keys", blurb: "Services that make voices, images and clips. Add their keys in Settings." },
+  { id: "providers", title: "Voices and pictures", step: "Keys", blurb: "Services that make voices, images and clips. Add their keys in Settings, or import the .env file your team sent." },
 ];
 
 type FixResult = { note: string; command?: string; started: boolean } | { error: string };
@@ -195,7 +195,10 @@ function CheckRow({ c, running, result, onFix, onSettings, onCopy }: {
         <div className="setup-row-act">
           {c.action
             ? <Button variant={c.needed ? "primary" : "default"} busy={running} onClick={onFix}>{result && "note" in result ? "Run again" : "Fix"}</Button>
-            : c.group === "providers" ? <Button icon="key" onClick={onSettings}>Add a key</Button> : null}
+            : c.group === "providers" ? <>
+                <Button icon="download" onClick={() => { location.hash = "#/settings/env"; }}>Import .env file</Button>
+                <Button icon="key" onClick={onSettings}>Add a key</Button>
+              </> : null}
         </div>
       )}
     </div>

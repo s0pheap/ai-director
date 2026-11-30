@@ -6,8 +6,7 @@
 
 import type {
   Board, BoardSummary, CardAnswer, ChatEvent, KeyCheck, Library, LookKind, PendingCard, ProjectEntry,
-  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus,
-} from "./types";
+  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult } from "./types";
 import { mockFetch } from "./mock";
 
 export const MOCK = typeof location !== "undefined" && new URLSearchParams(location.search).has("mock");
@@ -97,7 +96,8 @@ export const api = {
   saveKeys: (changes: Record<string, string | null>) => post<{ ok: true; status: Settings["status"] }>("/api/settings/keys", { changes }),
   saveApp: (app: Partial<AppSettings>) => post<{ ok: true; app: AppSettings }>("/api/settings/app", app),
   checkKey: (key: string) => post<KeyCheck>("/api/settings/check", { key }),
-  importEnv: () => post<{ ok: true; imported: string[] }>("/api/settings/import"),
+  importEnv: () => post<ImportResult>("/api/settings/import"),
+  importEnvFile: (text: string) => post<ImportResult>("/api/settings/import", { text }),
   exportEnv: () => post<{ ok: true; exported: string[]; path: string }>("/api/settings/export"),
   tools: () => get<Tools>("/api/tools"),
   refreshTools: () => post<{ ok: true }>("/api/tools/refresh"),

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api, errorText } from "../../api/client";
-import type { AppField, AppSettings, EnvField, EnvSection, KeyCheck, KeyStatus, Settings, Tools } from "../../api/types";
+import type { AppField, AppSettings, EnvField, EnvSection, ImportResult, KeyCheck, KeyStatus, Settings, Tools } from "../../api/types";
 import { useApp } from "../../app/store";
 import { Button, Empty, Field, Icon, Modal, Pill, Progress, Segmented, Spinner, ago, getTheme, setTheme, useToast } from "../../ui";
 import type { Theme } from "../../ui";
@@ -488,9 +488,30 @@ function ToolsPanel({ tools, onRefresh }: { tools: Tools | null; onRefresh: () =
 // ---------------------------------------------------------------- Import / export
 function EnvPanel({ settings, onImported }: { settings: Settings; onImported: () => void }) {
   const toast = useToast();
-  const [busy, setBusy] = useState<"import" | "export" | null>(null);
+  const [busy, setBusy] = useState<"file" | "import" | "export" | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [imported, setImported] = useState<string[] | null>(null);
+  const [fromFile, setFromFile] = useState<(ImportResult & { name: string }) | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy("file");
+    try {
+      if (file.size > 200_000) throw new Error("That file is too big to be a .env file.");
+      const r = await api.importEnvFile(await file.text());
+      setFromFile({ ...r, name: file.name });
+      if (r.imported.length) {
+        toast(`Imported ${r.imported.length} setting${r.imported.length === 1 ? "" : "s"} from ${file.name}`);
+        onImported();
+      }
+    } catch (e) {
+      toast(errorText(e), "bad");
+    } finally {
+      setBusy(null);
+      if (picker.current) picker.current.value = "";
+    }
+  };
   const [exported, setExported] = useState<{ n: number; path: string } | null>(null);
 
   const doImport = async () => {
@@ -530,7 +551,32 @@ function EnvPanel({ settings, onImported }: { settings: Settings; onImported: ()
 
       <section className="settings-card">
         <header className="settings-card-head">
-          <h2>Import from .env</h2>
+          <h2>Import a .env file</h2>
+          <Button variant="primary" icon="download" busy={busy === "file"} onClick={() => picker.current?.click()}>Choose file…</Button>
+          <input ref={picker} type="file" accept=".env,.txt,text/plain" hidden onChange={(e) => importFile(e.target.files?.[0])} />
+        </header>
+        <p className="settings-card-help">
+          Got a .env file from your team? Choose it here: its keys and addresses are copied into the app, replacing
+          the ones with the same names. Empty lines in the file don't clear anything. Afterwards you can delete the file.
+        </p>
+        {fromFile && (
+          <div className="settings-result">
+            {fromFile.imported.length
+              ? <>Imported {fromFile.imported.length} from <code>{fromFile.name}</code>: {fromFile.imported.map((k) => <code key={k}>{k}</code>)}</>
+              : <>No settings with values in <code>{fromFile.name}</code>.</>}
+            {fromFile.missing_files.length > 0 && (
+              <div className="muted">Skipped (the file it names isn't on this PC): {fromFile.missing_files.map((k) => <code key={k}>{k}</code>)}</div>
+            )}
+            {fromFile.unknown.length > 0 && (
+              <div className="muted">Not settings in this app, ignored: {fromFile.unknown.map((k) => <code key={k}>{k}</code>)}</div>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="settings-card">
+        <header className="settings-card-head">
+          <h2>Import from the project's .env</h2>
           <Button icon="download" busy={busy === "import"} disabled={!settings.env_file_exists} onClick={doImport}>Import</Button>
         </header>
         <p className="settings-card-help">

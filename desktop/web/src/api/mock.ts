@@ -348,7 +348,13 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
       return st?.set ? { ok: true, detail: body.key === "BAZE_API_KEY" ? "BAZE answered: 214 models available" : "Ready: the key itself is checked on the first real call", tools: [] }
         : { ok: false, detail: `${body.key} is not set`, tools: [] };
     }
-    if (a === "settings" && b === "import") return { ok: true, imported: [] };
+    if (a === "settings" && b === "import") {
+      if (typeof body?.text !== "string") return { ok: true, imported: [], unknown: [], missing_files: [] };
+      const names = [...body.text.matchAll(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(\S.*)$/gm)].map((m) => m[1]);
+      const known = names.filter((k) => k in settings.status);
+      for (const k of known) settings.status[k] = k.endsWith("KEY") ? { set: true, hint: "…demo" } : { set: true, value: "(imported)" };
+      return { ok: true, imported: known, unknown: names.filter((k) => !(k in settings.status)), missing_files: [] };
+    }
     if (a === "settings" && b === "export") return { ok: true, exported: Object.keys(settings.status), path: "C:/OpenMontage/.env" };
     if (a === "tools" && b === "refresh") return { ok: true };
   }

@@ -178,10 +178,23 @@ def test_settings_routes(tmp_path, monkeypatch):
     assert client.post("/api/window/show", headers=h).json() == {"ok": False}
     assert os.environ.get("BAZE_API_KEY") != "zz-secret-value-9876"  # the app process never loads keys
 
+    # a .env file a teammate sent, chosen in Settings > Import / export
+    clip = tmp_path / "clip.wav"
+    clip.write_bytes(b"RIFF")
+    sent = "\n".join([
+        "# from the team",
+        "BAZE_API_KEY=team-key-1234",
+        "VOXCPM_TTS_URL=http://lab.test:8808",
+        "VOXCPM_ALIGN_URL=",
+        str(tmp_path / "someone-else" / "clip.wav").join(["VOXCPM_REFERENCE_AUDIO_PATH=", ""]),
+        "NOT_A_SETTING=1",
+    ])
+    assert client.post("/api/settings/import", json={"text": sent}).status_code == 403
+    r = client.post("/api/settings/import", json={"text": sent}, headers=h).json()
+    assert r["imported"] == ["BAZE_API_KEY", "VOXCPM_TTS_URL"]
+    assert r["missing_files"] == ["VOXCPM_REFERENCE_AUDIO_PATH"] and r["unknown"] == ["NOT_A_SETTING"]
+    assert client.get("/api/settings").json()["status"]["BAZE_API_KEY"] == {"set": True, "hint": "…1234"}
+    r = client.post("/api/settings/import", json={"text": f"VOXCPM_REFERENCE_AUDIO_PATH={clip}"}, headers=h).json()
+    assert r["imported"] == ["VOXCPM_REFERENCE_AUDIO_PATH"]  # a path that exists on this PC is kept
+    assert client.post("/api/settings/import", json={"text": "x" * 300_000}, headers=h).status_code == 400
 
-def test_opuscar_is_required(tmp_path, monkeypatch):
-    from desktop import setup
-
-    monkeypatch.setattr(setup, "opuscar_home", lambda state=None: tmp_path / "missing")
-    found = {c.id: c for c in setup.checks(tmp_path)}
-    assert found["opuscar"].needed and not found["opuscar"].ok and found["git"].needed

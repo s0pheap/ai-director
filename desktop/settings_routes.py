@@ -6,7 +6,8 @@
     POST /api/settings/keys         {"changes": {NAME: value | null}}: set or clear provider settings
     POST /api/settings/app          {name: value}: the app's own settings
     POST /api/settings/check        {"key"}: test one provider setting (free checks only)
-    POST /api/settings/import       take the values an existing repo .env has
+    POST /api/settings/import       {"text"}: take the values of a .env file the person picked;
+                                    no body: the values the project's own .env has
     POST /api/settings/export       write the stored settings into the repo .env (for terminal use)
     GET  /api/tools                 the tool list: what is ready, what each setting unlocks
     POST /api/tools/refresh         rebuild it now
@@ -93,11 +94,21 @@ def add_settings_routes(app: FastAPI, worker, state_root: Path,
         return setup.check_key(key, state_root)
 
     @app.post("/api/settings/import")
-    def post_import() -> dict[str, Any]:
-        names = secrets.import_env(envspec.keys(), REPO_ROOT, state_root)
-        if names:
+    def post_import(body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:
+        text = (body or {}).get("text")
+        if text is None:  # the project's own .env
+            names = secrets.import_env(envspec.keys(), REPO_ROOT, state_root)
+            result: dict[str, Any] = {"imported": names, "unknown": [], "missing_files": []}
+        else:  # a .env file the person picked
+            if not isinstance(text, str) or len(text) > 200_000:
+                raise HTTPException(400, "that doesn't look like a .env file")
+            try:
+                result = secrets.import_text(text, envspec.fields(), state_root)
+            except secrets.SecretError as exc:
+                raise HTTPException(400, str(exc)) from exc
+        if result["imported"]:
             changed()
-        return {"ok": True, "imported": names}
+        return {"ok": True, **result}
 
     @app.post("/api/settings/export")
     def post_export() -> dict[str, Any]:

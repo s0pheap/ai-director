@@ -145,6 +145,28 @@ def import_env(allowed: set[str], repo: Path = REPO_ROOT, state_dir: Path | None
     return sorted(found)
 
 
+def import_text(text: str, fields: Mapping[str, Mapping[str, Any]], state_dir: Path | None = None) -> dict[str, list[str]]:
+    """Take the values of a .env file someone chose (e.g. one a teammate sent). Only names from .env.example;
+    empty values are skipped (they never clear a stored setting), and so is a file path that doesn't exist on
+    this PC (it was someone else's). Returns {"imported", "unknown", "missing_files"}."""
+    values = parse(text)
+    found: dict[str, str] = {}
+    unknown: list[str] = []
+    missing: list[str] = []
+    for key, value in values.items():
+        if key not in fields:
+            unknown.append(key)
+        elif not value.strip():
+            continue
+        elif fields[key].get("kind") == "path" and value.strip().lower() != "none" and not Path(value.strip()).expanduser().exists():
+            missing.append(key)
+        else:
+            found[key] = value
+    if found:
+        write(found, set(fields), state_dir)
+    return {"imported": sorted(found), "unknown": sorted(unknown), "missing_files": sorted(missing)}
+
+
 def export_env(repo: Path = REPO_ROOT, state_dir: Path | None = None) -> list[str]:
     """Write the stored settings into the repo .env, for terminal use. Other lines are kept."""
     values = read(state_dir)
