@@ -13,6 +13,7 @@ from typing import Any, Callable
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from desktop import REPO_ROOT, STATE_DIR, appsettings
 from desktop.runner import PROJECT_ID, Limits, ProjectSession, Worker, auth_status
@@ -21,6 +22,7 @@ from desktop.board_routes import add_board_routes
 from desktop.settings_routes import add_settings_routes
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
+DIST_DIR = UI_DIR / "dist"
 
 
 class Registry:
@@ -103,7 +105,12 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
 
     @app.get("/")
     def index() -> FileResponse:
-        return FileResponse(UI_DIR / "index.html")
+        # The built page (desktop/web -> desktop/ui/dist); the old single-file page until it is built.
+        built = DIST_DIR / "index.html"
+        return FileResponse(built if built.is_file() else UI_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+    if (DIST_DIR / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=DIST_DIR / "assets"), name="assets")
 
     @app.get("/api/status")
     def status() -> dict[str, Any]:

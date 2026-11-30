@@ -56,6 +56,12 @@ if (Have npm) {
   if ($LASTEXITCODE -ne 0) { Write-Host "npm install failed: the app's Setup page can retry it." -ForegroundColor Yellow }
 } else { Write-Host "Node.js not found: install it from the app's Setup page." -ForegroundColor Yellow }
 
+Step "Desktop app page"
+if (Have npm) {
+  Push-Location (Join-Path $Dir "desktop\web"); npm ci --no-audit --no-fund; if ($LASTEXITCODE -eq 0) { npm run build }; Pop-Location
+  if ($LASTEXITCODE -ne 0) { Write-Host "Building the app page failed: the app falls back to its simple page." -ForegroundColor Yellow }
+} else { Write-Host "Node.js not found: the app uses its simple page until Node.js is installed and this runs again." -ForegroundColor Yellow }
+
 Step "Lemo-Opuscar style library"
 $opuscar = if ($env:LEMO_OPUSCAR_HOME) { $env:LEMO_OPUSCAR_HOME } else { Join-Path $HOME "lemo-opuscar" }
 $sh = (Get-Command sh -ErrorAction SilentlyContinue).Source
