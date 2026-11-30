@@ -1,0 +1,116 @@
+/* Studio tab: the conversation and the composer. Tokens only (src/styles/tokens.css). */
+
+.studio { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.studio-logwrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.studio-log { flex: 1; min-height: 0; overflow-y: auto; padding: 20px var(--pad) 8px; }
+.studio-thread { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; }
+.studio-loading { display: grid; place-items: center; padding: 60px 0; }
+
+/* ---- you */
+.studio-user { align-self: flex-end; max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 0 0 16px; }
+.studio-bubble { background: var(--raise); border-radius: var(--r-xl) var(--r-xl) var(--r-sm) var(--r-xl); padding: 9px 14px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.studio-look .pill { gap: 5px; }
+.studio-look .icon { width: 11px; height: 11px; }
+
+/* ---- the agent */
+.studio-agent { margin: 0 0 14px; color: var(--ink); overflow-wrap: anywhere; }
+.studio-agent.sub { margin-left: 14px; padding-left: 12px; border-left: 2px solid var(--line); color: var(--ink-2); font-size: var(--fs-sm); }
+.studio-who { font-size: var(--fs-xs); color: var(--muted); margin-bottom: 2px; }
+.studio-tool + .studio-agent, .studio-tool + .studio-user, .studio-tool + .studio-line { margin-top: 10px; }
+
+/* simple markdown */
+.studio-md > :first-child { margin-top: 0; }
+.studio-md > :last-child { margin-bottom: 0; }
+.studio-md p { margin: 0 0 9px; }
+.studio-md h4 { font-size: var(--fs-lg); font-weight: 600; margin: 14px 0 6px; }
+.studio-md ul, .studio-md ol { margin: 0 0 9px; padding-left: 22px; }
+.studio-md li { margin: 2px 0; }
+.studio-md li::marker { color: var(--muted); }
+.studio-md strong { font-weight: 600; color: var(--ink); }
+.studio-md code { font-family: var(--mono); font-size: var(--fs-sm); background: var(--raise); border-radius: var(--r-sm); padding: 1px 5px; }
+.studio-md pre { background: var(--well); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin: 0 0 9px; overflow-x: auto; }
+.studio-md pre code { background: none; padding: 0; white-space: pre; }
+.studio-md blockquote { margin: 0 0 9px; padding-left: 12px; border-left: 2px solid var(--line-strong); color: var(--muted); }
+.studio-md hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
+.studio-md a { color: var(--ember); text-underline-offset: 2px; }
+
+/* ---- tool rows */
+.studio-tool { background: var(--well); border: 1px solid var(--line); border-radius: var(--r); margin: 0 0 6px; font-size: var(--fs-sm); }
+.studio-tool.sub { margin-left: 14px; }
+.studio-tool.bad { border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.studio-tool-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 12px; text-align: left; border-radius: var(--r); }
+.studio-tool-head:hover { background: var(--side); }
+.studio-tool-mark { color: var(--dim); flex: none; font-size: var(--fs-xs); }
+.studio-tool-mark.ours { color: var(--muted); }
+.studio-tool-name { font-family: var(--mono); color: var(--ink-2); white-space: nowrap; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.studio-tool.bad .studio-tool-name { color: var(--bad); }
+.studio-tool-sum { color: var(--muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.studio-tool-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: var(--fs-xs); flex: none; }
+.studio-tool-state .ok { color: var(--ok); display: inline-flex; align-items: center; gap: 3px; }
+.studio-tool-state .ok .icon { width: 12px; height: 12px; }
+.studio-tool-state .bad { color: var(--bad); }
+.studio-tool-state .ember { color: var(--ember); }
+.studio-tool-state .dim { color: var(--dim); }
+.studio-tool-chev { color: var(--dim); width: 13px; height: 13px; transition: transform 0.15s var(--ease); }
+.studio-tool.open .studio-tool-chev { transform: rotate(90deg); }
+.studio-tool-prog { width: 56px; height: 4px; border-radius: 2px; background: var(--raise-2); overflow: hidden; }
+.studio-tool-prog b { display: block; height: 100%; width: 40%; background: var(--ember); border-radius: 2px; animation: studio-fill 1.6s ease-in-out infinite alternate; }
+@keyframes studio-fill { from { transform: translateX(-60%); } to { transform: translateX(200%); } }
+.studio-tool-body { border-top: 1px solid var(--line); padding: 8px 12px 10px; }
+.studio-tool-label { font-size: var(--fs-xs); color: var(--muted); margin: 4px 0 4px; }
+.studio-tool-body pre { margin: 0 0 6px; background: var(--bg); border-radius: var(--r-sm); padding: 8px 10px; font: var(--fs-xs)/1.5 var(--mono); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
+.studio-tool-body pre.bad { color: var(--bad); }
+
+/* ---- status lines */
+.studio-line { display: flex; align-items: center; gap: 7px; font-size: var(--fs-xs); color: var(--muted); margin: 2px 0 14px; }
+.studio-line .icon { width: 13px; height: 13px; flex: none; }
+.studio-line.ok .icon { color: var(--ok); }
+.studio-line.bad { color: var(--bad); }
+.studio-line.end { justify-content: center; text-align: center; margin: 6px 0 20px; }
+.studio-line.end::before, .studio-line.end::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.studio-line.end > span { max-width: 80%; }
+
+.studio-working { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: var(--fs-sm); margin: 4px 0 12px; }
+.studio-pulse { display: inline-flex; gap: 3px; }
+.studio-pulse i { width: 5px; height: 5px; border-radius: 50%; background: var(--ember); animation: studio-blink 1.2s infinite ease-in-out; }
+.studio-pulse i:nth-child(2) { animation-delay: 0.15s; }
+.studio-pulse i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes studio-blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+
+/* ---- empty state */
+.studio-empty { text-align: center; max-width: 440px; margin: 9vh auto 0; color: var(--muted); }
+.studio-empty-mark { width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; background: var(--ember-soft); color: var(--ember); }
+.studio-empty-mark .icon { width: 20px; height: 20px; }
+.studio-empty h2 { font: 400 var(--fs-title)/1.1 var(--serif); color: var(--ink); margin: 0 0 8px; letter-spacing: -0.01em; }
+.studio-empty p { margin: 0; font-size: var(--fs); line-height: 1.6; }
+
+.studio-jump { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 6px; background: var(--raise); border: 1px solid var(--line-strong); border-radius: var(--pill); padding: 4px 12px; font-size: var(--fs-xs); color: var(--ink-2); box-shadow: var(--shadow); }
+.studio-jump:hover { color: var(--ink); }
+.studio-jump .icon { width: 13px; height: 13px; }
+
+/* ---- composer */
+.studio-compose { padding: 8px var(--pad) 18px; }
+.studio-box { max-width: 780px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); transition: border-color 0.12s; }
+.studio-box:focus-within { border-color: var(--line-strong); }
+.studio-box.off { opacity: 0.7; }
+.studio-text { display: block; width: 100%; background: none; border: 0; outline: 0; resize: none; padding: 13px 16px 4px; font-size: var(--fs-lg); line-height: 1.5; min-height: 48px; max-height: 220px; overflow-y: auto; }
+.studio-text::placeholder { color: var(--dim); }
+.studio-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px 16px; }
+.studio-hint { flex: 1; font-size: var(--fs-xs); color: var(--dim); }
+.studio-send:disabled { cursor: default; }
+
+@media (max-width: 1100px) {
+  .studio { flex: none; height: max(440px, 76vh); }
+}
+@media (max-width: 820px) {
+  .studio-user { max-width: 88%; }
+  .studio-tool-name { max-width: 55%; }
+  .studio-compose { padding-bottom: 12px; }
+}
+@media (max-width: 480px) {
+  .studio-tool-head { flex-wrap: wrap; row-gap: 2px; }
+  .studio-tool-name { max-width: none; flex: 1; }
+  .studio-tool-sum { order: 5; flex: 1 0 100%; padding-left: 20px; font-size: var(--fs-xs); }
+  .studio-hint { display: none; }
+  .studio-row { justify-content: flex-end; }
+}
