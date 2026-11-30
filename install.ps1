@@ -59,7 +59,10 @@ try {
     if ($git) {
       Push-Location $Dir
       # npm rewrites these lock files on install; they are not the person's changes
+      # (git reports on stderr; Windows PowerShell 5.1 would treat that as a stopping error here)
+      $ErrorActionPreference = "Continue"
       git checkout -- remotion-composer/package-lock.json desktop/web/package-lock.json 2>$null
+      $ErrorActionPreference = "Stop"
       $dirty = git status --porcelain --untracked-files=no
       if ($dirty) { Warn "Local changes found: not updating the code (commit or stash them first)." }
       else { git pull --ff-only; if ($LASTEXITCODE -ne 0) { Warn "Could not update (pull failed); keeping this version." } }
