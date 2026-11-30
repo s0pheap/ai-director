@@ -20,8 +20,10 @@ administrator rights. A window shows the install; it takes several minutes the f
 Lemo-Opuscar library). Then add provider keys in **Settings > Provider keys**: BAZE, ElevenLabs, and
 on the lab network the **Lab voice** card: the narration server's address and key (`VOXCPM_TTS_URL`,
 `VOXCPM_TTS_API_KEY`) and the aligner's own address and key (`VOXCPM_ALIGN_URL`, `VOXCPM_ALIGN_API_KEY`);
-`VOXCPM_ALIGN_TAU` (a pass mark for word scores) is optional, and so are `VOXCPM_VOICE` (the default
-voice, e.g. sopheap) and `VOXCPM_REFERENCE_AUDIO_PATH` (a 3-15 s clip: narration then clones that voice).
+`VOXCPM_ALIGN_TAU` (a pass mark for word scores) is optional, and so are `VOXCPM_VOICE` (empty: the
+team voice, sopheap) and `VOXCPM_REFERENCE_AUDIO_PATH` (empty: the team voice clip the Setup installs;
+`none`: no cloning). Put the team clip at `installeroiceeference.wav` before building the Setup;
+it is kept out of git because the repo is public.
 Keys stay on that PC, in the app's private store; the agent never sees them.
 
 ## Update

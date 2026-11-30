@@ -121,3 +121,4 @@ gfpgan/
 .desktop/
 desktop/ui/dist/
 installer/Output/
+installer/voice/

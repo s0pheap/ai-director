@@ -38,6 +38,10 @@ CloseApplications=no
 [Files]
 Source: "..\install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\desktop\assets\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef VoiceClip
+; the team's narration voice (not in the public repo): voxcpm_tts clones it by default
+Source: "{#VoiceClip}"; DestDir: "{localappdata}\OpenMontageDesktop\voice"; DestName: "reference.wav"; Flags: ignoreversion
+#endif
 
 [Run]
 Filename: "powershell.exe"; \

@@ -37,7 +37,7 @@ HEALTH = {"status": "ok", "models": ["base", "opal", "sopheap"], "default_model"
 
 
 @pytest.fixture
-def server(monkeypatch):
+def server(monkeypatch, tmp_path):
     import requests
 
     calls: list[dict] = []
@@ -70,6 +70,9 @@ def server(monkeypatch):
     monkeypatch.setenv(vox.ENV_ALIGN, "http://lab.test:8809")
     monkeypatch.setenv(vox.ENV_ALIGN_KEY, "align-key")
     monkeypatch.delenv(vox.ENV_TAU, raising=False)
+    for name in (vox.ENV_VOICE, vox.ENV_REFERENCE):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OPENMONTAGE_DESKTOP_HOME", str(tmp_path / "app-data"))  # no team clip unless a test adds one
     VoxCPMTTS._health = None
     return calls, script
 
@@ -101,7 +104,7 @@ def test_generate_sends_key_and_lets_the_server_split(server, tmp_path):
     assert short.success, short.error
     body = calls[-1]["json"]
     assert calls[-1]["url"] == "http://lab.test:8808/tts" and calls[-1]["headers"] == {"X-API-Key": "tts-key"}
-    assert body == {"text": "សួស្តី។", "normalize": True, "split_sentences": False}  # no model: server default
+    assert body == {"text": "សួស្តី។", "normalize": True, "split_sentences": False, "model": "sopheap"}  # the team voice
     assert calls[-1]["timeout"] == (5, 300)
     assert short.data["model"] == "opal" and short.cost_usd == 0.0
 
@@ -203,3 +206,15 @@ def test_default_voice_and_voice_clip_from_settings(server, tmp_path, monkeypatc
     monkeypatch.setenv(vox.ENV_REFERENCE, str(tmp_path / "missing.wav"))
     r = VoxCPMTTS().execute({"text": "x", "output_path": str(tmp_path / "c.wav")})
     assert not r.success and "missing.wav" in r.error
+
+
+def test_team_clip_from_the_setup_is_the_default(server, tmp_path, monkeypatch):
+    calls, _ = server
+    clip = vox.team_clip()
+    clip.parent.mkdir(parents=True)
+    clip.write_bytes(make_wav(9.0))
+    r = VoxCPMTTS().execute({"text": "x", "output_path": str(tmp_path / "a.wav")})
+    assert r.success and calls[-1]["url"].endswith("/tts/clone") and calls[-1]["data"]["model"] == "sopheap"
+    monkeypatch.setenv(vox.ENV_REFERENCE, "none")  # a PC can turn cloning off
+    VoxCPMTTS().execute({"text": "x", "output_path": str(tmp_path / "b.wav")})
+    assert calls[-1]["url"].endswith("/tts")

@@ -9,8 +9,9 @@ settings, never from this file:
     VOXCPM_ALIGN_URL       aligner, e.g. http://<host>:8809             POST /align
     VOXCPM_ALIGN_API_KEY   its key (the TTS key does not work here)
     VOXCPM_ALIGN_TAU       optional pass mark for the aligner score (0-1)
-    VOXCPM_VOICE           optional default voice (model), e.g. sopheap
-    VOXCPM_REFERENCE_AUDIO_PATH  optional default voice clip: narration then clones this voice
+    VOXCPM_VOICE           the default voice (model); empty: the team voice, sopheap
+    VOXCPM_REFERENCE_AUDIO_PATH  a voice clip to clone; empty: the team clip AI Director Setup.exe installs
+                           (<app data>/voice/reference.wav), if there is one. "none": no cloning.
 
 /tts answers a 48 kHz mono 16-bit WAV (headers X-Audio-Duration, X-Model). The voices ("models": base and
 the LoRAs such as opal) are listed by /health and change on the server, so they are read, not hard-coded.
@@ -89,13 +90,27 @@ def tau() -> float | None:
     return value if 0.0 <= value <= 1.0 else None
 
 
+TEAM_VOICE = "sopheap"
+
+
+def team_clip() -> Path:
+    """Where the Setup puts the team's voice clip (the desktop app's data folder; the clip is not in the repo)."""
+    home = os.environ.get("OPENMONTAGE_DESKTOP_HOME") or str(Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "OpenMontageDesktop")
+    return Path(home) / "voice" / "reference.wav"
+
+
 def default_voice() -> str | None:
-    return (os.environ.get(ENV_VOICE) or "").strip() or None
+    return (os.environ.get(ENV_VOICE) or "").strip() or TEAM_VOICE
 
 
 def default_reference() -> Path | None:
     value = (os.environ.get(ENV_REFERENCE) or "").strip().strip('"')
-    return Path(value).expanduser() if value else None
+    if value.lower() == "none":
+        return None
+    if value:
+        return Path(value).expanduser()
+    clip = team_clip()
+    return clip if clip.is_file() else None
 
 
 def split_text(text: str, limit: int = MAX_CHARS) -> list[str]:
