@@ -41,12 +41,11 @@ the downloaded code, your saved keys and settings (default: keep them).
 
 ```powershell
 winget install --id JRSoftware.InnoSetup -e --scope user     # once
-powershell -ExecutionPolicy Bypass -File installer\build.ps1                 # code from feat/desktop-runner
-powershell -ExecutionPolicy Bypass -File installer\build.ps1 -Branch main    # once the app is merged to main
+powershell -ExecutionPolicy Bypass -File installer\build.ps1     # the Setup installs the code from main
 ```
 
-Output: `installer\Output\AI Director Setup.exe`. The Setup downloads the code from GitHub, so the
-branch it names must be pushed.
+Output: `installer\Output\AI Director Setup.exe`. The Setup downloads the code from GitHub's `main`, so
+push to `main` for teammates to get it (new installs and the Update button).
 
 ## Where things are
 
