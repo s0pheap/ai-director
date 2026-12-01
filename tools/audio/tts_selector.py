@@ -18,6 +18,10 @@ from tools.base_tool import (
     ToolStatus,
 )
 
+# Providers chosen before the scored ranking when available and nothing else was asked for:
+# the team's own VoxCPM2 server (tools/audio/voxcpm_tts.py).
+TEAM_FIRST = ("voxcpm",)
+
 
 class TTSSelector(BaseTool):
     name = "tts_selector"
@@ -317,6 +321,11 @@ class TTSSelector(BaseTool):
                 and tool.get_status() == ToolStatus.AVAILABLE
             ):
                 tool_by_name[tool.name] = tool
+
+        # the team's own voice (VoxCPM2 on the lab network) comes first whenever it is set up
+        if preferred == "auto":
+            preferred = next((p for p in TEAM_FIRST if any(
+                t.provider == p for t in tool_by_name.values())), "auto")
 
         if preferred != "auto":
             for score_item in rankings:

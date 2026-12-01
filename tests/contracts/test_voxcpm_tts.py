@@ -218,3 +218,19 @@ def test_team_clip_from_the_setup_is_the_default(server, tmp_path, monkeypatch):
     monkeypatch.setenv(vox.ENV_REFERENCE, "none")  # a PC can turn cloning off
     VoxCPMTTS().execute({"text": "x", "output_path": str(tmp_path / "b.wav")})
     assert calls[-1]["url"].endswith("/tts")
+
+
+def test_selector_picks_the_team_voice_first(monkeypatch):
+    """tts_selector on auto: VoxCPM2 whenever it is set up; another voice only when asked for or it is not."""
+    from tools.audio.tts_selector import TTSSelector
+
+    sel = TTSSelector()
+    tools = sel._providers()
+    up = {"voxcpm_tts", "elevenlabs_tts"}
+    for t in tools:
+        monkeypatch.setattr(t, "get_status", lambda name=t.name: ToolStatus.AVAILABLE if name in up else ToolStatus.UNAVAILABLE)
+    ctx = sel._prepare_task_context({"text": "Hello there"})
+    assert sel._select_best_tool({"text": "Hello"}, tools, ctx)[0].name == "voxcpm_tts"
+    assert sel._select_best_tool({"text": "Hello", "preferred_provider": "elevenlabs"}, tools, ctx)[0].name == "elevenlabs_tts"
+    up.discard("voxcpm_tts")
+    assert sel._select_best_tool({"text": "Hello"}, tools, ctx)[0].name == "elevenlabs_tts"

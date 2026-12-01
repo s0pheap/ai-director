@@ -473,7 +473,7 @@ python -c "from tools.tool_registry import registry; import json; registry.disco
 
 Key capability families to look for in the output:
 
-- **tts** — Text-to-speech providers. Route via `tts_selector`.
+- **tts** — Text-to-speech providers. Route via `tts_selector`. The team's own VoxCPM2 voice (`voxcpm_tts`, lab network) comes first whenever it is available: use it for narration unless the user asks for another voice.
 - **video_generation** — Video generation providers (cloud, local GPU, stock). Route via `video_selector`.
 - **image_generation** — Image generation providers (cloud, local GPU, stock). Route via `image_selector`.
 - **music_generation** — Music and sound effect generation.
