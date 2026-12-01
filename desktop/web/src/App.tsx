@@ -81,8 +81,8 @@ function Sidebar({ open }: { open: boolean }) {
 }
 
 function ProjectRow({ p, on, onClick }: { p: ProjectItem; on: boolean; onClick: () => void }) {
-  const tone = p.busy ? "run" : p.pending ? "wait" : null;
-  const sub = p.busy ? "Working…" : p.pending ? "Needs you" : p.activeStage ? p.activeStage.replace(/_/g, " ") : ago(p.lastActivity);
+  const tone = p.pending ? "wait" : p.busy ? "run" : null;
+  const sub = p.pending ? "Waiting for you" : p.busy ? "Working…" : p.activeStage ? p.activeStage.replace(/_/g, " ") : ago(p.lastActivity);
   return (
     <button className={`side-proj ${on ? "on" : ""}`} onClick={onClick} title={p.title}>
       <div className="t"><Dot tone={tone} /><span className="name">{p.title}</span>{p.pending > 0 && <span style={{ marginLeft: "auto" }}><Badge n={p.pending} /></span>}</div>

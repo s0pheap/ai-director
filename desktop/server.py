@@ -108,7 +108,8 @@ class Registry:
 
 def create_app(state_root: Path = STATE_DIR, model: str | None = None,
                limits: Limits | None = None, worker: Worker | None = None,
-               show_window: Callable[[], None] | None = None) -> FastAPI:
+               show_window: Callable[[], None] | None = None,
+               attention: Callable[[str, str], None] | None = None) -> FastAPI:
     """``model`` / ``limits`` override the saved app settings for this run (command-line flags)."""
     state_root = Path(state_root)
     saved = appsettings.load(state_root)
@@ -151,6 +152,16 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
         if show_window:
             show_window()
         return {"ok": bool(show_window)}
+
+    @app.post("/api/window/attention")
+    def window_attention(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """The page saw a new question or approval while the window is in the background: a Windows
+        notification and a flashing taskbar button, so the person knows the agent waits for them."""
+        title = str(body.get("title") or "AI Director needs you")[:64]
+        text = str(body.get("text") or "")[:200]
+        if attention:
+            attention(title, text)
+        return {"ok": bool(attention)}
 
     @app.get("/")
     def index() -> FileResponse:

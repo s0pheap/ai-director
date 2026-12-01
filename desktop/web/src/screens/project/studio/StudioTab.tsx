@@ -7,10 +7,11 @@ import type { KeyboardEvent } from "react";
 import type { TabProps } from "../ProjectScreen";
 import { api, errorText } from "../../../api/client";
 import { useLive } from "../../../api/live";
-import type { Busy, ChatEvent, PickedLook, TurnStatus } from "../../../api/types";
+import type { Busy, ChatEvent, PendingCard, PickedLook, TurnStatus } from "../../../api/types";
 import { useApp } from "../../../app/store";
-import { Button, Icon, IconButton, Pill, Spinner, useToast } from "../../../ui";
+import { Button, Icon, IconButton, Pill, Spinner, label, useToast } from "../../../ui";
 import { Markdown } from "./markdown";
+import { NEEDS_FOCUS, askOf } from "../needs/NeedsPanel";
 import { ApprovalMode } from "./ApprovalMode";
 import { AttachButton, AttachChips, checkFiles, kindOf, useDropFiles } from "./Attach";
 import type { AttachItem } from "./Attach";
@@ -142,6 +143,13 @@ export function StudioTab({ project }: TabProps) {
 
   const item = projects.find((p) => p.id === project);
   const busy: Busy = stateBusy !== undefined ? stateBusy : item?.busy ?? null;
+
+  // questions and approvals waiting for the person (the agent is paused until they answer)
+  const cardTick = useLive(project, ["cards"]);
+  const [waiting, setWaiting] = useState<PendingCard[]>([]);
+  useEffect(() => {
+    api.pending(project).then(setWaiting).catch(() => {});
+  }, [project, cardTick, item?.pending]);
   const rows = useMemo(() => buildRows(events), [events]);
 
   // ---- scrolling: follow the bottom unless you scrolled up
@@ -250,7 +258,9 @@ export function StudioTab({ project }: TabProps) {
   const hint = !ready
     ? "Finish Setup to start chatting with the agent."
     : busy
-      ? "The agent is working. Stop it any time, or wait to send your next message."
+      ? waiting.length
+        ? "The agent is waiting for your answer."
+        : "The agent is working. Stop it any time, or wait to send your next message."
       : uploading
         ? "Attaching your files…"
         : "Enter to send · Shift+Enter for a new line · attach slides, PDFs or documents";
@@ -275,10 +285,15 @@ export function StudioTab({ project }: TabProps) {
               </div>
             )}
             {rows.map((r) => <RowView key={r.key} row={r} busy={!!busy} />)}
-            {busy && (
+            {busy && !waiting.length && (
               <div className="studio-working" role="status">
                 <span className="studio-pulse" aria-hidden="true"><i /><i /><i /></span>
                 {WORKING[busy] || "Working…"}
+              </div>
+            )}
+            {waiting.length > 0 && (
+              <div className="studio-working wait" role="status">
+                <Icon name="pause" size={12} />Waiting for you
               </div>
             )}
           </div>
@@ -290,6 +305,7 @@ export function StudioTab({ project }: TabProps) {
         )}
       </div>
 
+      {waiting.length > 0 && <YourTurn cards={waiting} />}
       <form className="studio-compose" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <div className={`studio-box ${!ready ? "off" : ""} ${drop.over ? "attach-drop" : ""}`} {...drop.props}>
           <label htmlFor="studio-text" className="sr-only">Message the agent</label>
@@ -318,6 +334,24 @@ export function StudioTab({ project }: TabProps) {
           </div>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** Above the message box while the agent waits: what it needs, and a way to get there. */
+function YourTurn({ cards }: { cards: PendingCard[] }) {
+  const first = cards[0];
+  const what = first.kind === "question" ? first.question
+    : first.kind === "permission" ? first.card.title || "A command needs your permission"
+      : `${label(first.stage)} is ready for your review`;
+  return (
+    <div className="studio-turn" role="alert">
+      <span className="studio-turn-mark"><Icon name="bell" size={15} /></span>
+      <div className="studio-turn-text">
+        <b>Your turn{cards.length > 1 ? ` · ${cards.length} things need you` : ""}</b>
+        <span>{what}{/[.?!…:]$/.test(what) ? "" : "."} {askOf(first)}.</span>
+      </div>
+      <Button size="sm" variant="primary" onClick={() => window.dispatchEvent(new Event(NEEDS_FOCUS))}>Go to it</Button>
     </div>
   );
 }

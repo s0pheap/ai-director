@@ -10,7 +10,7 @@
 //   #/p/<project>/<tab>     a project; tab = studio | storyboard | script | media
 //   #/setup  #/settings
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../api/client";
 import { useLive } from "../api/live";
@@ -127,10 +127,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
         };
       });
       items.sort((a, b) => Number(!!b.busy) - Number(!!a.busy) || b.pending - a.pending || b.lastActivity - a.lastActivity);
+      loaded.current = true;
       setProjects(items);
     }).catch(() => {});
   }, []);
   useEffect(refreshProjects, [tick, refreshProjects]);
+
+  // A new question or approval: the count in the title, and when the window is in the background a
+  // Windows notification and a flashing taskbar button (the agent waits until someone answers).
+  const loaded = useRef(false);
+  const seen = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!loaded.current) return;
+    const waiting = projects.reduce((n, p) => n + p.pending, 0);
+    document.title = waiting ? `(${waiting}) Needs you · AI Director` : "AI Director";
+    const before = seen.current;
+    seen.current = new Map(projects.map((p) => [p.id, p.pending]));
+    const grew = before && projects.find((p) => p.pending > (before.get(p.id) ?? 0));
+    if (grew && (document.hidden || !document.hasFocus())) {
+      api.attention("AI Director needs you", `${grew.title}: the agent is waiting for your answer.`).catch(() => {});
+    }
+  }, [projects]);
 
   useEffect(() => {
     const load = () => api.status().then(setStatus).catch(() => setStatus(null));

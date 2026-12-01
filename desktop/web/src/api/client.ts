@@ -59,6 +59,8 @@ function mockMedia(path: string): string {
 export const api = {
   // app
   status: () => get<Status>("/api/status"),
+  /** A Windows notification and a flashing taskbar button (the window is in the background). */
+  attention: (title: string, text: string) => post<{ ok: boolean }>("/api/window/attention", { title, text }),
   projects: () => get<ProjectEntry[]>("/api/projects"),
   boards: () => get<BoardSummary[]>("/api/board"),
 

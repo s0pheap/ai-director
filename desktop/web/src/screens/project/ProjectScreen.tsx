@@ -74,7 +74,7 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
               title={item?.busy ? "Stop the agent first" : "Delete this project"}>Delete</Button>
           </div>
           <div className="proj-meta">
-            {item?.busy ? <Pill tone="ok">● {item.busy === "queued" ? "Queued" : item.busy === "preparing" ? "Preparing" : "Working"}</Pill> : null}
+            {item?.pending ? <Pill tone="ember">● Waiting for you</Pill> : item?.busy ? <Pill tone="ok">● {item.busy === "queued" ? "Queued" : item.busy === "preparing" ? "Preparing" : "Working"}</Pill> : null}
             {board && board.pipeline.pipeline_type !== "unknown" && <span>{label(board.pipeline.pipeline_type)}</span>}
             {style && <span>{style}</span>}
             {board?.storyboard?.total_duration_seconds ? <span>{Math.round(board.storyboard.total_duration_seconds)} s</span> : null}

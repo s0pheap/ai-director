@@ -59,3 +59,28 @@ def test_a_copy_without_a_window_and_one_that_never_answers():
     started = time.monotonic()
     assert _ask_running_copy(_free_port(), wait_s=1.5) is None
     assert time.monotonic() - started < 10
+
+
+def test_attention_reaches_the_window(tmp_path, monkeypatch):
+    """A new question while the window is in the background: the route passes it to the window."""
+    from fastapi.testclient import TestClient
+
+    import desktop.server as srv
+
+    monkeypatch.setattr(srv, "auth_status", lambda *a, **k: {"loggedIn": True})
+    got: list = []
+
+    class FakeWorker:
+        current, claude = None, ["claude"]
+        def refresh_tools(self): ...
+        def apply_settings(self, **kw): ...
+        def busy(self, _): return None
+        def shutdown(self): ...
+
+    app = srv.create_app(tmp_path, worker=FakeWorker(), attention=lambda title, text: got.append((title, text)))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        r = client.post("/api/window/attention", headers={"X-OpenMontage": "1"},
+                        json={"title": "AI Director needs you", "text": "Coffee ad: the agent is waiting." + "x" * 500})
+        assert r.json() == {"ok": True}
+        assert client.post("/api/window/attention", json={}).status_code == 403  # only the app's own page
+    assert got[0][0] == "AI Director needs you" and len(got[0][1]) == 200

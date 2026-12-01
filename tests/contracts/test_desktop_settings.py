@@ -176,6 +176,7 @@ def test_settings_routes(tmp_path, monkeypatch):
     assert tools["unlocks"]["BAZE_API_KEY"] == [{"name": "baze_image", "available": False}] and tools["total"] == 1
     assert client.get("/api/setup").json()["ready"] is True
     assert client.post("/api/window/show", headers=h).json() == {"ok": False}
+    assert client.post("/api/window/attention", json={"text": "x"}, headers=h).json() == {"ok": False}  # no window
     assert os.environ.get("BAZE_API_KEY") != "zz-secret-value-9876"  # the app process never loads keys
 
     # a .env file a teammate sent, chosen in Settings > Import / export

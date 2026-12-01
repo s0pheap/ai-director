@@ -288,6 +288,7 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (a === "jobs") throw fail(404, "no such job");
   }
   if (method === "POST") {
+    if (a === "window" && b === "attention") return { ok: false };
     if (a === "projects" && c === "send") {
       const p = b, e = entry(p);
       if (e.busy) throw fail(409, "A turn is already queued or running for this project");

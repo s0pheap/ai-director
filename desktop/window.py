@@ -61,6 +61,26 @@ def set_window_icon(title: str = TITLE) -> None:
         pass
 
 
+def flash_window(title: str = TITLE) -> None:
+    """Flash the window's taskbar button until it comes to the front (Windows)."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class FLASHWINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND), ("dwFlags", wintypes.DWORD),
+                        ("uCount", wintypes.UINT), ("dwTimeout", wintypes.DWORD)]
+
+        hwnd = ctypes.windll.user32.FindWindowW(None, title)
+        if hwnd:
+            info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 0x3 | 0xC, 0, 0)  # FLASHW_ALL | FLASHW_TIMERNOFG
+            ctypes.windll.user32.FlashWindowEx(ctypes.byref(info))
+    except Exception:  # noqa: BLE001 - cosmetic
+        pass
+
+
 class Window:
     def __init__(self, url: str):
         self.url = url
@@ -73,6 +93,16 @@ class Window:
         if self.window is not None:
             self.window.show()
             self.window.restore()
+
+    def attention(self, title: str, text: str) -> None:
+        """A notification by the clock (from the tray icon) and the taskbar button flashing until the
+        window comes to the front."""
+        if self.tray is not None:
+            try:
+                self.tray.notify(text or title, title)
+            except Exception:  # noqa: BLE001 - the flash still shows it
+                pass
+        flash_window()
 
     def run(self, busy: Callable[[], bool]) -> None:
         import webview

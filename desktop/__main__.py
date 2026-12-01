@@ -118,7 +118,8 @@ def main() -> None:
             print("pywebview is not installed: opening in the browser (pip install -r requirements-desktop.txt)")
     try:
         app = create_app(model=args.model, limits=limits,
-                         show_window=window.show if window else None)
+                         show_window=window.show if window else None,
+                         attention=window.attention if window else None)
     except RuntimeError as exc:  # another copy already runs this state folder
         shown = _ask_running_copy(args.port, wait_s=60 if args.window else 5)
         if shown is None and args.window:

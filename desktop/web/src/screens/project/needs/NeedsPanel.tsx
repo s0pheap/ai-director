@@ -60,6 +60,23 @@ export function NeedsPanel({ project, board, reloadBoard }: TabProps) {
   };
 
   const open = (cards || []).filter((c) => !hidden.has(c.id));
+
+  // "Go to it" in the chat: bring the first card into view and make it blink once
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const focus = () => {
+      const first = list.current?.querySelector<HTMLElement>(".needs-card");
+      if (!first) return;
+      first.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+      first.classList.remove("flash");
+      void first.offsetWidth; // restart the animation
+      first.classList.add("flash");
+      first.querySelector<HTMLElement>("button, textarea, input")?.focus({ preventScroll: true });
+    };
+    window.addEventListener(NEEDS_FOCUS, focus);
+    return () => window.removeEventListener(NEEDS_FOCUS, focus);
+  }, []);
+
   return (
     <div className="needs">
       <Steps steps={steps} waiting={open.length > 0} />
@@ -67,6 +84,11 @@ export function NeedsPanel({ project, board, reloadBoard }: TabProps) {
         <h2>Needs you</h2>
         <Badge n={open.length} />
       </header>
+      {open.length > 0 && (
+        <p className="needs-paused">
+          <Icon name="pause" size={11} />The agent is paused until you answer{open.length > 1 ? ` (${open.length} things)` : ""}.
+        </p>
+      )}
       {cards !== null && open.length === 0 ? (
         <div className="needs-calm">
           <span className="needs-calm-mark"><Icon name="check" size={15} /></span>
@@ -76,7 +98,7 @@ export function NeedsPanel({ project, board, reloadBoard }: TabProps) {
           </div>
         </div>
       ) : (
-        <div className="needs-list">
+        <div className="needs-list" ref={list}>
           {open.map((c) =>
             c.kind === "question" ? <Question key={c.id} card={c} onAnswer={answer} />
               : c.kind === "permission" ? <Permission key={c.id} card={c} onAnswer={answer} />
@@ -175,9 +197,20 @@ function Steps({ steps, waiting }: { steps: StageEntry[]; waiting: boolean }) {
 }
 
 // ---------------------------------------------------------------- pieces
-function Shell({ icon, kind, created, hot, children }: { icon: IconName; kind: ReactNode; created: number; hot?: boolean; children: ReactNode }) {
+/** The chat's "Go to it" sends this: the panel shows its first card. */
+export const NEEDS_FOCUS = "needs:focus";
+
+/** What the person has to do, in plain words: the first line of every card. */
+export function askOf(card: PendingCard): string {
+  if (card.kind === "question") return card.options?.length ? "Pick an answer" : "Type your answer";
+  if (card.kind === "permission") return "Allow or deny";
+  return "Approve or ask for changes";
+}
+
+function Shell({ icon, kind, created, ask, children }: { icon: IconName; kind: ReactNode; created: number; ask: string; children: ReactNode }) {
   return (
-    <article className={`card needs-card ${hot ? "hot" : ""}`}>
+    <article className="card needs-card hot">
+      <div className="needs-ask"><Icon name="bell" size={13} /><b>Your turn</b><span>{ask}</span></div>
       <div className="needs-kind">
         <span className="card-kind"><Icon name={icon} size={13} />{kind}</span>
         <span className="needs-when">{ago(created)}</span>
@@ -197,7 +230,7 @@ function Question({ card, onAnswer }: { card: QuestionCard; onAnswer: Answer }) 
     if (t) onAnswer(card, { text: t.slice(0, 2000) });
   };
   return (
-    <Shell icon="question" kind="Question" created={card.created}>
+    <Shell icon="question" kind="Question" created={card.created} ask={askOf(card)}>
       <h3 className="needs-title">{card.question}</h3>
       {card.context && <p className="needs-text">{card.context}</p>}
       {!!card.options?.length && (
@@ -233,7 +266,7 @@ function Permission({ card, onAnswer }: { card: PermissionCard; onAnswer: Answer
   const name = toolName(card.tool_name);
   const what = k.what || (card.input != null ? JSON.stringify(card.input) : "");
   return (
-    <Shell icon="shield" kind={<>Permission · {name}</>} created={card.created} hot={!!k.risk}>
+    <Shell icon="shield" kind={<>Permission · {name}</>} created={card.created} ask={askOf(card)}>
       <h3 className="needs-title">{k.title || `Allow ${name}?`}</h3>
       {k.why && <p className="needs-text"><span className="needs-said">The agent says</span> {k.why}</p>}
       {what && <code className="needs-code">{what}{k.cut ? "\n… (shortened)" : ""}</code>}
@@ -334,7 +367,7 @@ function Checkpoint({ card, onAnswer, project, steps, hasStoryboard }: { card: C
     onAnswer(card, { status: "changes_requested", notes: n });
   };
   return (
-    <Shell icon="check" kind={<>{at >= 0 ? `Step ${at + 1} of ${steps.length}` : "Review"} · {label(card.stage)}</>} created={card.created} hot>
+    <Shell icon="check" kind={<>{at >= 0 ? `Step ${at + 1} of ${steps.length}` : "Review"} · {label(card.stage)}</>} created={card.created} ask={askOf(card)}>
       <h3 className="needs-title">{label(card.stage)} ready for review</h3>
       {media.length > 0 && (
         <div className={`needs-thumbs n${Math.min(media.length, 3)}`}>
