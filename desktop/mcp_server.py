@@ -184,13 +184,14 @@ class Server:
                  command: Callable[[str, Path, Path], list[str]] = child_command, registry=None,
                  wait_s: float | None = None, person_wait_s: float | None = None,
                  checkpoint_wait_s: float | None = None, tool_max_s: float | None = None,
-                 tools_cache: Path | None = None):
+                 tools_cache: Path | None = None, approval_mode: Callable[[], str] | None = None):
         self.out = out
         self.inbox = inbox
         self.approvals = approvals
         self.project = project
         self.command = command
         self.tools_cache = tools_cache
+        self.approval_mode = approval_mode or (lambda: "ask")  # read on every request: a switch applies at once
         self._registry = registry
         self._registry_lock = threading.Lock()
         self.wait_s = wait_s if wait_s is not None else env_seconds("DESKTOP_TOOL_WAIT_S", DEFAULT_WAIT_S)
@@ -256,7 +257,13 @@ class Server:
         request_id = self.inbox.post(kind, {"project": self.project, "wait_seconds": wait_s, **payload})
         return self.inbox.wait(request_id, timeout=wait_s, stop=_Either(self._closed, cancelled))
 
-    def _paid_extra(self, tool_name: str, tool_input: dict[str, Any]) -> dict[str, Any]:
+    def _mode(self) -> str:
+        try:
+            return str(self.approval_mode())
+        except Exception:  # noqa: BLE001 - unreadable settings: ask, never allow by mistake
+            return "ask"
+
+    def _paid_extra(self, tool_name: str, tool_input: dict[str, Any], quote: bool = True) -> dict[str, Any]:
         from desktop.approvals import MCP_PREFIX
 
         if not tool_name.startswith(MCP_PREFIX):
@@ -267,7 +274,7 @@ class Server:
         meta = self.tool_meta(name)
         paid = bool(meta.get("paid")) if meta else True  # not in the list (run_tool): treat as paid
         extra: dict[str, Any] = {"paid": paid}
-        if paid:
+        if paid and quote:
             try:
                 tool = self.registry().get(name)
                 if tool is not None:
@@ -277,7 +284,7 @@ class Server:
         return extra
 
     def approve(self, args: dict[str, Any], cancelled: threading.Event | None = None) -> dict[str, Any]:
-        from desktop.approvals import describe, everyday, risk
+        from desktop.approvals import auto_allows, describe, everyday, risk
 
         tool = str(args.get("tool_name") or "")
         tool_input = args.get("input") if isinstance(args.get("input"), dict) else {}
@@ -287,6 +294,9 @@ class Server:
                 "API-key files (.env), Claude's settings and the desktop app's own files are off limits. "
                 "Tools read the keys themselves: call the OpenMontage tool instead.")}
         elif everyday(request) or (self.approvals is not None and self.approvals.allowed_already(request)):
+            verdict = {"behavior": "allow", "updatedInput": tool_input}
+        elif (mode := self._mode()) != "ask" and auto_allows(
+                request, mode, bool(self._paid_extra(tool, tool_input, quote=False).get("paid"))):
             verdict = {"behavior": "allow", "updatedInput": tool_input}
         else:
             card = describe(request, self._paid_extra(tool, tool_input))
@@ -583,7 +593,7 @@ def main() -> int:
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
     os.chdir(REPO)
-    from desktop import secrets
+    from desktop import appsettings, secrets
     from desktop.approvals import Approvals
     from desktop.inbox import Inbox
 
@@ -592,10 +602,12 @@ def main() -> int:
     inbox_dir = os.environ.get("DESKTOP_INBOX")
     approvals_path = os.environ.get("DESKTOP_APPROVALS")
     cache = os.environ.get("DESKTOP_TOOLS_CACHE")
+    home = os.environ.get("OPENMONTAGE_DESKTOP_HOME")
     Server(out=out, inbox=Inbox(Path(inbox_dir)) if inbox_dir else None,
            approvals=Approvals(Path(approvals_path)) if approvals_path else None,
            project=os.environ.get("DESKTOP_PROJECT", ""),
-           tools_cache=Path(cache) if cache else None).serve(stdin)
+           tools_cache=Path(cache) if cache else None,
+           approval_mode=lambda: appsettings.load(Path(home))["approvals"] if home else "ask").serve(stdin)
     return 0
 
 

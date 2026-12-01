@@ -372,7 +372,7 @@ function AppPanel({ settings, onSaved }: { settings: Settings; onSaved: (app: Ap
 
       <section className="settings-card">
         <header className="settings-card-head"><h2>Limits for each turn</h2></header>
-        <p className="settings-card-help">How the agent's work is capped. Paid tools still ask you before they spend.</p>
+        <p className="settings-card-help">How the agent's work is capped, and how much it asks first. Paid tools ask before they spend, except in Full auto.</p>
         <form className="settings-grid" onSubmit={(e) => { e.preventDefault(); if (!invalid && dirty) save(); }}>
           {settings.app_fields.map((f) => {
             const id = `settings-app-${f.name}`;

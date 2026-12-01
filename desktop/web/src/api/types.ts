@@ -15,6 +15,7 @@ export interface AppSettings {
   stall_tool_min: number;
   person_wait_min: number;
   checkpoint_wait_min: number;
+  approvals: "ask" | "auto" | "full";   // how command approvals work (desktop/approvals.auto_allows)
 }
 
 export interface Status {
@@ -317,7 +318,7 @@ export type KeyStatus = { set: false } | { set: true; hint: string } | { set: tr
 export interface AppField {
   name: keyof AppSettings;
   default: unknown;
-  kind: "text" | "number" | "bool";
+  kind: "text" | "number" | "bool" | "choice";
   min: number | null;
   max: number | null;
   label: string;
@@ -356,6 +357,7 @@ export interface SetupCheck {
   fix: string;
   needed: boolean;
   action: string; // POST /api/setup/run {action}; "" = no one-click fix
+  job?: string;   // a background fix for this check that is running or just ran (GET /api/jobs/{job})
 }
 export interface Setup {
   ready: boolean;
@@ -366,6 +368,19 @@ export interface Setup {
 export type LiveNotice = { type: "hello" } | { type: "files" | "chat" | "cards"; project: string };
 
 // ---------------------------------------------------------------- updates (desktop/update_routes.py)
+/** A background fix or update the page follows (GET /api/jobs/{name}). */
+export interface Job {
+  name: string;
+  title: string;
+  status: "running" | "done" | "failed";
+  steps: string[];
+  step: number;        // index of the step it is on; = steps.length when done
+  lines: string[];     // the last lines of output
+  error: string | null;
+  started: number;
+  finished: number | null;
+}
+
 export interface UpdateStatus {
   version: { ok: true; commit: string; date: string; subject: string; branch: string; local_changes: string[] } | { ok: false; error: string };
   checked: number | null;

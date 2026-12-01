@@ -11,6 +11,7 @@ import type { Busy, ChatEvent, PickedLook, TurnStatus } from "../../../api/types
 import { useApp } from "../../../app/store";
 import { Button, Icon, IconButton, Pill, Spinner, useToast } from "../../../ui";
 import { Markdown } from "./markdown";
+import { ApprovalMode } from "./ApprovalMode";
 import { AttachButton, AttachChips, checkFiles, kindOf, useDropFiles } from "./Attach";
 import type { AttachItem } from "./Attach";
 import "./studio.css";
@@ -306,6 +307,7 @@ export function StudioTab({ project }: TabProps) {
           <AttachChips items={files} onRemove={removeFile} />
           <div className="studio-row">
             <AttachButton onFiles={addFiles} disabled={!ready} />
+            <ApprovalMode />
             <span className="studio-hint">{hint}</span>
             {!ready && <Button size="sm" icon="setup" onClick={() => go({ view: "setup" })}>Open Setup</Button>}
             {busy ? (

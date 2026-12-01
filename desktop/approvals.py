@@ -315,6 +315,24 @@ def everyday(request: dict[str, Any]) -> bool:
     return True
 
 
+# Auto mode (Settings > App > Approving commands): what still gets a card.
+MODES = ("ask", "auto", "full")
+AUTO_STILL_ASKS = frozenset(("delete", "git", "system", "opaque", "secret"))
+
+
+def auto_allows(request: dict[str, Any], mode: str, paid: bool = False) -> bool:
+    """True when the approval mode lets ``request`` run without a card.
+
+    ``auto``: everything except deleting, changing git or Windows, commands that can't be read step by
+    step, and paid provider calls. ``full``: everything. Secrets are refused before this is asked, and
+    Claude Code's deny rules (.env, the app's own files, .git, .claude) hold in every mode."""
+    if mode == "full":
+        return True
+    if mode != "auto" or paid:
+        return False
+    return risk(request) not in AUTO_STILL_ASKS
+
+
 def risk(request: dict[str, Any]) -> str | None:
     tool, tool_input = request.get("tool_name"), request.get("input") or {}
     if tool in SHELLS:

@@ -4,9 +4,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../../api/client";
-import type { SetupCheck } from "../../api/types";
+import type { Job, SetupCheck } from "../../api/types";
 import { useApp } from "../../app/store";
 import { Button, Icon, Pill, Progress, Spinner, useToast } from "../../ui";
+import { JobView, useJob } from "./JobView";
 import "./setup.css";
 
 const GROUPS: { id: SetupCheck["group"]; title: string; step: string; blurb: string }[] = [
@@ -16,7 +17,7 @@ const GROUPS: { id: SetupCheck["group"]; title: string; step: string; blurb: str
   { id: "providers", title: "Voices and pictures", step: "Keys", blurb: "Services that make voices, images and clips. Add their keys in Settings, or import the .env file and voice clip your team sent." },
 ];
 
-type FixResult = { note: string; command?: string; started: boolean } | { error: string };
+type FixResult = { note: string; command?: string; started: boolean; job?: string; status?: Job } | { error: string };
 
 export function SetupScreen() {
   const { setup, refreshSetup, go } = useApp();
@@ -51,7 +52,7 @@ export function SetupScreen() {
     setRunning(c.id);
     try {
       const r = await api.runFix(c.action);
-      setResults((x) => ({ ...x, [c.id]: { note: r.note, command: r.command, started: r.started } }));
+      setResults((x) => ({ ...x, [c.id]: { note: r.note, command: r.command, started: r.started, job: r.job, status: r.status } }));
     } catch (e) {
       setResults((x) => ({ ...x, [c.id]: { error: errorText(e) } }));
     } finally {
@@ -93,7 +94,7 @@ export function SetupScreen() {
       <p className="setup-lead">
         {ready
           ? "Everything the app needs is on this PC. Come back here any time to check again or add the optional extras."
-          : "A few things this PC needs before the first video. Each Fix opens a window that runs one command; when it finishes, come back here and the list checks itself again."}
+          : "A few things this PC needs before the first video. Press Fix and it installs right here; signing in to Claude opens a window to type in."}
       </p>
 
       <ol className="setup-steps" aria-label="Steps">
@@ -146,7 +147,7 @@ export function SetupScreen() {
           <div className="setup-box">
             {g.checks.map((c) => (
               <CheckRow key={c.id} c={c} running={running === c.id} result={results[c.id]} onFix={() => runFix(c)}
-                onSettings={() => go({ view: "settings" })} onCopy={copy} />
+                onSettings={() => go({ view: "settings" })} onCopy={copy} onJobEnd={checkAgain} />
             ))}
           </div>
         </section>
@@ -162,9 +163,13 @@ export function SetupScreen() {
   );
 }
 
-function CheckRow({ c, running, result, onFix, onSettings, onCopy }: {
+function CheckRow({ c, running, result, onFix, onSettings, onCopy, onJobEnd }: {
   c: SetupCheck; running: boolean; result?: FixResult; onFix: () => void; onSettings: () => void; onCopy: (t: string) => void;
+  onJobEnd: () => void;
 }) {
+  const jobName = (result && "job" in result ? result.job : undefined) ?? c.job ?? null;
+  const { job, error: jobError } = useJob(jobName, result && "status" in result ? result.status : null, onJobEnd);
+  const working = job?.status === "running";
   const tone = c.ok ? "ok" : c.needed ? "open" : "optional";
   return (
     <div className={`setup-row ${tone}`} id={`setup-c-${c.id}`}>
@@ -179,7 +184,8 @@ function CheckRow({ c, running, result, onFix, onSettings, onCopy }: {
         {c.detail && <div className="setup-row-detail">{c.detail}</div>}
         {!c.ok && c.fix && <div className="setup-row-fix">{c.fix}</div>}
         {!c.ok && result && "error" in result && <div className="setup-row-error">{result.error}</div>}
-        {!c.ok && result && "note" in result && (
+        {jobName && (job?.status !== "done" || !c.ok) && <JobView job={job} error={jobError} />}
+        {!c.ok && result && "note" in result && !jobName && (
           <div className="setup-result">
             <div>{result.note}</div>
             {result.command && (
@@ -194,7 +200,9 @@ function CheckRow({ c, running, result, onFix, onSettings, onCopy }: {
       {!c.ok && (
         <div className="setup-row-act">
           {c.action
-            ? <Button variant={c.needed ? "primary" : "default"} busy={running} onClick={onFix}>{result && "note" in result ? "Run again" : "Fix"}</Button>
+            ? <Button variant={c.needed ? "primary" : "default"} busy={running || working} onClick={onFix}>
+                {working ? "Installing" : job?.status === "failed" ? "Try again" : result && "note" in result ? "Run again" : "Fix"}
+              </Button>
             : c.group === "providers" ? <>
                 <Button icon="download" onClick={() => { location.hash = "#/settings/env"; }}>Import team files</Button>
                 <Button icon="key" onClick={onSettings}>Add a key</Button>

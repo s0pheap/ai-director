@@ -5,7 +5,7 @@
 
 import type {
   Asset, Board, BoardSummary, ChatEvent, Library, PendingCard, ProjectEntry, SceneCard, Settings, Setup,
-  StageEntry, Tools, AppSettings, Reference,
+  StageEntry, Tools, AppSettings, Reference, Job,
 } from "./types";
 
 const now = Date.now() / 1000;
@@ -171,7 +171,7 @@ let library: Library = {
   sync: { running: false, last: { added: 0, errors: [], synced: now - 3600 } },
 };
 
-let app: AppSettings = { model: "", timeout_min: 360, stall_min: 15, stall_tool_min: 90, person_wait_min: 10, checkpoint_wait_min: 30 };
+let app: AppSettings = { model: "", timeout_min: 360, stall_min: 15, stall_tool_min: 90, person_wait_min: 10, checkpoint_wait_min: 30, approvals: "ask" };
 const settings: Settings = {
   sections: [
     { title: "BAZE API Gateway", help: "Images, script review and Gemini voices through one key. https://docs.mindlogic.ai", fields: [{ key: "BAZE_API_KEY", default: "", help: "Your BAZE key.", kind: "secret", optional: false, links: [] }] },
@@ -189,6 +189,9 @@ const settings: Settings = {
     { name: "stall_tool_min", default: 90, kind: "number", min: 1, max: 1440, label: "Stall limit while a tool runs (minutes)", help: "A render can be quiet for a long time." },
     { name: "person_wait_min", default: 10, kind: "number", min: 1, max: 240, label: "Question / permission wait (minutes)", help: "After this, the agent ends its turn with the question." },
     { name: "checkpoint_wait_min", default: 30, kind: "number", min: 1, max: 1440, label: "Checkpoint wait (minutes)", help: "How long a stage review waits for you." },
+    { name: "approvals", default: "ask", kind: "choice", min: null, max: null, label: "Approving commands",
+      help: "Auto: the agent runs commands without asking, except deleting files, changing git or Windows, and paid steps. Full auto never asks.",
+      choices: [{ value: "ask", label: "Ask me (default)" }, { value: "auto", label: "Auto: ask only for deleting, git, Windows changes and paid steps" }, { value: "full", label: "Full auto: never ask" }] },
   ],
   env_file_exists: true, stored_count: 3, voice_clip: null,
 };
@@ -203,6 +206,21 @@ const tools: Tools = {
 };
 // ?mock&firstrun: Lemo-Opuscar missing, so Setup gates the app (the first-run experience).
 const FIRST_RUN = typeof location !== "undefined" && new URLSearchParams(location.search).has("firstrun");
+// background jobs (installs, updates): each step takes ~1.2 s in the sample
+const jobs: Record<string, { title: string; steps: string[]; t0: number; done?: () => void }> = {};
+function jobState(name: string): Job {
+  const j = jobs[name];
+  const step = Math.min(j.steps.length, Math.floor((Date.now() - j.t0) / 1200));
+  const finished = step >= j.steps.length;
+  if (finished && j.done) { j.done(); j.done = undefined; }
+  return { name, title: j.title, status: finished ? "done" : "running", steps: j.steps, step, error: null,
+    lines: j.steps.slice(0, step + 1).flatMap((s) => [`== ${s}`, "(sample output)"]), started: j.t0 / 1000, finished: finished ? Date.now() / 1000 : null };
+}
+function mockJob(name: string, title: string, steps: string[], done?: () => void): Job {
+  if (!jobs[name] || jobState(name).status !== "running") jobs[name] = { title, steps, t0: Date.now(), done };
+  return jobState(name);
+}
+
 const setup: Setup = {
   ready: !FIRST_RUN,
   checks: [
@@ -266,6 +284,8 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     // copies, so React sees a new object after a write (like JSON from the real server)
     if (a === "setup") return structuredClone(setup);
     if (a === "tools") return structuredClone(tools);
+    if (a === "jobs" && jobs[b]) return jobState(b);
+    if (a === "jobs") throw fail(404, "no such job");
   }
   if (method === "POST") {
     if (a === "projects" && c === "send") {
@@ -333,12 +353,13 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (a === "setup" && b === "run") {
       const check = setup.checks.find((x) => x.action === body.action);
       if (!check) throw fail(400, `unknown action '${body.action}'`);
-      setTimeout(() => {
+      const name = `setup:${body.action}`;
+      const status = mockJob(name, check.label, ["Downloading", "Installing its packages"], () => {
         check.ok = true;
         check.detail = "installed just now";
         setup.ready = setup.checks.every((x) => x.ok || !x.needed);
-      }, 1500);
-      return { started: true, title: check.label, note: "A window opened. When it says it is done, close it and press Check again." };
+      });
+      return { started: true, title: check.label, job: name, status, note: "Working on it here: no window needed." };
     }
     if (a === "settings" && b === "keys") {
       for (const [k, v] of Object.entries(body.changes as Record<string, string | null>))
@@ -377,6 +398,9 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     const version = { ok: true, commit: "3070398", date: new Date((now - 2 * 86400) * 1000).toISOString(), subject: "feat(desktop): delete a project", branch: "main", local_changes: [] };
     const remote = { upstream: "origin/main", behind: 2, ahead: 0, changes: ["feat(desktop): app icon and Setup.exe", "fix(desktop-web): smoother chat scrolling"] };
     if (method === "POST" && b === "run") return { ok: true, note: "(Sample) The app would close, update in a window, and open again." };
+    if (method === "POST" && b === "start")
+      return mockJob("update", "Update AI Director", ["Getting ready", "Downloading the new version", "Looking at what changed", "Python packages", "App page: packages", "App page: building", "Remotion packages", "Remotion browser"]);
+    if (method === "POST" && b === "restart") return { ok: true };
     return { version, checked: b === "check" ? Date.now() / 1000 : null, remote: b === "check" ? remote : null, error: null, can_update: true };
   }
   if (method === "DELETE" && a === "projects" && b && !c) {

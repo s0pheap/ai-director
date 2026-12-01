@@ -6,6 +6,7 @@
     python -m desktop --model sonnet  # this run only; Settings keeps the saved choice
     python -m desktop --budget 2      # this run only: max USD per turn (0 = none)
     python -m desktop --no-browser
+    python -m desktop --window --wait-pid 1234   # after an update: start once the old copy has exited
 
 A second start does not open a second copy: it asks the running one to show its window (or opens
 the page in the browser).
@@ -33,6 +34,38 @@ def _ask_running_copy(port: int) -> bool:
         return False
 
 
+def _wait_for_exit(pid: int, timeout_s: float = 60) -> None:
+    """Wait until process ``pid`` has exited (the old copy, after an update), at most ``timeout_s``."""
+    import os
+
+    if os.name == "nt":
+        import ctypes
+
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if handle:
+            kernel.WaitForSingleObject(handle, int(timeout_s * 1000))
+            kernel.CloseHandle(handle)
+        return
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return
+        time.sleep(0.2)
+
+
+def _start_missing() -> None:
+    """A fresh install: Lemo-Opuscar (and the Remotion packages, if missing) install in the background."""
+    try:
+        from desktop import setup
+
+        setup.start_missing(STATE_DIR)
+    except Exception as exc:  # noqa: BLE001 - the Setup page offers the same fixes
+        print(f"Background setup did not start: {exc}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="AI Director")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -40,7 +73,10 @@ def main() -> None:
     parser.add_argument("--model", help="Claude model for this run (Settings keeps the saved one)")
     parser.add_argument("--budget", type=float, default=None, help="max USD per turn for this run; 0 = none")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--wait-pid", type=int, default=0, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.wait_pid:
+        _wait_for_exit(args.wait_pid)
 
     import uvicorn
 
@@ -73,6 +109,7 @@ def main() -> None:
         print(exc)
         raise SystemExit(0) from exc
     print(f"AI Director on {url}")
+    threading.Thread(target=_start_missing, name="setup-start", daemon=True).start()
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=args.port, log_level="warning"))
     if window is None:
         if not args.no_browser:

@@ -4,9 +4,11 @@ Each check answers one question a new user would otherwise find out from a faile
 raises: a missing program is simply "not found". ``needed`` checks gate the chat; the rest are
 recommended.
 
-A fix is one of a fixed set of commands (``ACTIONS``), opened in a visible terminal window so the
-person sees what happens and answers any question it asks. Nothing from a request reaches a command
-line except the name of the action.
+A fix is one of a fixed set of commands. The ones that need no answers (Lemo-Opuscar, the Remotion
+packages, the Python environment, installing Claude Code) run in the background with no window, and
+the page follows them (``desktop.jobs``). Signing in and the winget installs open a visible window,
+because the person may have to answer something there. Nothing from a request reaches a command line
+except the name of the action.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ class Check:
     fix: str = ""
     needed: bool = True
     action: str = ""
+    job: str = ""     # a background fix for this check that is running or just ran (GET /api/jobs/{job})
 
 
 def _run(argv: list[str], timeout: int = TIMEOUT_S, cwd: Path | None = None) -> tuple[int, str]:
@@ -147,7 +150,12 @@ def checks(state_dir: Path | None = None) -> list[Check]:
 
 
 def summary(state_dir: Path | None = None) -> dict[str, Any]:
-    found = checks(state_dir)
+    from dataclasses import replace
+
+    from desktop import jobs
+
+    found = [replace(c, job=f"setup:{c.action}") if c.action and jobs.status(f"setup:{c.action}") else c
+             for c in checks(state_dir)]
     return {"ready": all(c.ok for c in found if c.needed), "checks": [asdict(c) for c in found]}
 
 
@@ -176,7 +184,62 @@ def _actions(state_dir: Path | None = None) -> dict[str, tuple[str, list[str]]]:
     }
 
 
+def _jobs(state_dir: Path | None = None) -> dict[str, tuple[str, list]]:
+    """Fixes that run in the background: (title, steps)."""
+    from desktop import runtime_dir
+    from desktop.jobs import Step
+
+    home = opuscar_home(state_dir)
+    sh = find_sh() or "sh"
+    git = shutil.which("git") or "git"
+    npm = shutil.which("npm") or "npm"
+    npx = shutil.which("npx") or "npx"
+    py = venv_python()
+    base = next((str(p) for p in (runtime_dir() / "python" / "python.exe",) if p.is_file()), None)
+    make_venv = [base, "-m", "venv", "--system-site-packages", ".venv"] if base else [sys.executable, "-m", "venv", ".venv"]
+    composer = REPO_ROOT / "remotion-composer"
+    return {
+        "opuscar_install": ("Install Lemo-Opuscar", [
+            Step("Downloading Lemo-Opuscar", [git, "clone", "--progress", OPUSCAR_REPO, str(home)],
+                 skip=lambda: (home / ".git").is_dir()),
+            Step("Installing its packages", [sh, "plugin/skills/lemo-opuscar/scripts/setup.sh", "deps"], cwd=home),
+        ]),
+        "npm_install": ("Install Remotion packages", [
+            Step("Installing the Remotion packages", [npm, "install", "--no-audit", "--no-fund"], cwd=composer),
+            Step("Getting the browser Remotion renders with", [npx, "remotion", "browser", "ensure"], cwd=composer),
+        ]),
+        "python_env": ("Set up Python", [
+            Step("Creating the Python environment", make_venv, cwd=REPO_ROOT, skip=py.is_file),
+            Step("Installing the Python packages", [str(py), "-m", "pip", "install", "-r", "requirements.txt",
+                                                    "-r", "requirements-desktop.txt"], cwd=REPO_ROOT),
+        ]),
+        "install_claude": ("Install Claude Code", [
+            Step("Installing Claude Code", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+                                            "irm https://claude.ai/install.ps1 | iex"]),
+        ]),
+    }
+
+
+def start_missing(state_dir: Path | None = None) -> list[str]:
+    """At start-up: begin the background installs a fresh PC still needs (Lemo-Opuscar, the Remotion
+    packages), so the Setup page shows them going rather than waiting for a click."""
+    started = []
+    for c in checks(state_dir):
+        if not c.ok and c.action in ("opuscar_install", "npm_install"):
+            run_action(c.action, state_dir)
+            started.append(c.action)
+    return started
+
+
 def run_action(name: str, state_dir: Path | None = None) -> dict[str, Any]:
+    from desktop import jobs
+
+    background = _jobs(state_dir)
+    if name in background:
+        title, steps = background[name]
+        status = jobs.start(f"setup:{name}", title, steps)
+        return {"started": True, "title": title, "job": f"setup:{name}",
+                "note": "Working on it here: no window needed. This page shows when it is done.", "status": status}
     actions = _actions(state_dir)
     if name not in actions:
         raise ValueError(f"unknown action {name!r}")

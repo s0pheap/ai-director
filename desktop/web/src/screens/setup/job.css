@@ -1,0 +1,14 @@
+/* A background install or update (JobView.tsx). Tokens only; every class starts with job. */
+.job { margin-top: 8px; padding: 10px 12px; border-radius: var(--r); background: var(--well); border: 1px solid var(--line); font-size: var(--fs-sm); color: var(--ink-2); display: grid; gap: 8px; }
+.job-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.job-head b { font-weight: 600; color: var(--ink); }
+.job-head span { color: var(--muted); }
+.job.ok { border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.job.ok .job-head svg, .job.ok .progress > b { color: var(--ok); background: var(--ok); }
+.job.ok .job-head svg { background: none; }
+.job.bad { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.job.bad .job-head svg { color: var(--bad); }
+.job-error { color: var(--bad); }
+.job-more { justify-self: start; color: var(--muted); font-size: var(--fs-xs); text-decoration: underline; }
+.job-more:hover { color: var(--ink); }
+.job-lines { margin: 0; max-height: 180px; overflow: auto; font: var(--fs-xs)/1.45 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 8px; white-space: pre-wrap; word-break: break-word; }

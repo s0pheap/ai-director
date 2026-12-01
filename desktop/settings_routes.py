@@ -1,7 +1,8 @@
 """The Setup and Settings pages' API.
 
     GET  /api/setup                 the first-run checks (?fresh=1 to check again now)
-    POST /api/setup/run             {"action"}: open one fixed fix command in a visible terminal
+    POST /api/setup/run             {"action"}: run one fixed fix (in the background, or a window to type in)
+    GET  /api/jobs/{name}           a background fix or update: its step, status and last lines
     GET  /api/settings              provider fields from .env.example + whether each is set, app settings
     POST /api/settings/keys         {"changes": {NAME: value | null}}: set or clear provider settings
     POST /api/settings/app          {name: value}: the app's own settings
@@ -53,6 +54,16 @@ def add_settings_routes(app: FastAPI, worker, state_root: Path,
             return setup.run_action(str(body.get("action") or ""), state_root)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/jobs/{name}")
+    def job_status(name: str) -> dict[str, Any]:
+        """A background fix or update: running / done / failed, its step and last lines."""
+        from desktop import jobs
+
+        found = jobs.status(name)
+        if found is None:
+            raise HTTPException(404, "no such job")
+        return found
 
     @app.get("/api/settings")
     def get_settings() -> dict[str, Any]:

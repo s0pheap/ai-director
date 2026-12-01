@@ -6,7 +6,7 @@
 
 import type {
   Attachment, Board, BoardSummary, CardAnswer, ChatEvent, KeyCheck, Library, LookKind, PendingCard, ProjectEntry,
-  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult } from "./types";
+  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult, Job } from "./types";
 import { mockFetch } from "./mock";
 
 export const MOCK = typeof location !== "undefined" && new URLSearchParams(location.search).has("mock");
@@ -97,7 +97,8 @@ export const api = {
 
   // setup + settings
   setup: (fresh = false) => get<Setup>(`/api/setup${fresh ? "?fresh=1" : ""}`),
-  runFix: (action: string) => post<{ started: boolean; title: string; note: string; command?: string }>("/api/setup/run", { action }),
+  runFix: (action: string) => post<{ started: boolean; title: string; note: string; command?: string; job?: string; status?: Job }>("/api/setup/run", { action }),
+  job: (name: string) => get<Job>(`/api/jobs/${enc(name)}`),
   settings: () => get<Settings>("/api/settings"),
   saveKeys: (changes: Record<string, string | null>) => post<{ ok: true; status: Settings["status"] }>("/api/settings/keys", { changes }),
   saveApp: (app: Partial<AppSettings>) => post<{ ok: true; app: AppSettings }>("/api/settings/app", app),
@@ -112,7 +113,9 @@ export const api = {
   // updates: this version, newer ones on GitHub, and updating (the app closes and reopens)
   update: () => get<UpdateStatus>("/api/update"),
   checkUpdate: () => post<UpdateStatus>("/api/update/check"),
-  runUpdate: () => post<{ ok: true; note: string }>("/api/update/run"),
+  runUpdate: () => post<{ ok: true; note: string }>("/api/update/run"),   // the full update, in a window
+  startUpdate: () => post<Job>("/api/update/start"),                      // in the background, no window
+  restartApp: () => post<{ ok: true }>("/api/update/restart"),
 };
 
 /** A short, readable message for any error thrown by `api`. */

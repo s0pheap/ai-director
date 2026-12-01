@@ -26,6 +26,10 @@ FIELDS: dict[str, tuple[Any, str, float | None, float | None, str, str]] = {
                         "After this, the agent ends its turn with the question instead of waiting."),
     "checkpoint_wait_min": (30, "number", 1, 24 * 60, "Checkpoint wait (minutes)",
                             "How long a stage review waits for you."),
+    "approvals": ("ask", "choice", None, None, "Approving commands",
+                  "Auto: the agent runs commands without asking, except deleting files, changing git or "
+                  "Windows, and paid steps. Full auto never asks (secrets stay blocked). "
+                  "Stage reviews (checkpoints) still wait for you."),
 }
 
 
@@ -41,6 +45,8 @@ def _clean(name: str, value: Any) -> Any:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return default
         return min(max(float(value), low), high) if low is not None else float(value)
+    if kind == "choice":
+        return value if value in {c["value"] for c in CHOICES.get(name, [])} else default
     if kind == "text":
         text = str(value or "").strip()
         return text if len(text) <= 100 and all(c.isalnum() or c in "-_.[]:" for c in text) else default
@@ -71,6 +77,9 @@ def save(changes: dict[str, Any], state_dir: Path | None = None) -> dict[str, An
 CHOICES: dict[str, list[dict[str, str]]] = {
     "model": [{"value": "", "label": "Claude Code's default"}, {"value": "sonnet", "label": "Sonnet (balanced)"},
               {"value": "opus", "label": "Opus (most capable)"}, {"value": "haiku", "label": "Haiku (fastest)"}],
+    "approvals": [{"value": "ask", "label": "Ask me (default)"},
+                  {"value": "auto", "label": "Auto: ask only for deleting, git, Windows changes and paid steps"},
+                  {"value": "full", "label": "Full auto: never ask"}],
 }
 
 

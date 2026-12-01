@@ -3,9 +3,11 @@
 # Teammates download the Setup from the repo's Releases page, always at the same link:
 #   https://github.com/<owner>/<repo>/releases/latest/download/AI-Director-Setup.exe
 # The Setup carries the programs the app needs (Python with the app's packages, Node.js, ffmpeg,
-# Git: installer/fetch-runtime.ps1), so a teammate's PC needs nothing installed first. The code still
-# comes from main, so updates stay small: everyone updates from inside the app (Settings > Updates).
-# A new Setup is built when the installer, the desktop app or the Python packages change.
+# Git: installer/fetch-runtime.ps1) and the app itself, ready to run (code with its git history, the
+# built page, the Remotion packages and their browser: installer/prepare-app.ps1). Installing needs no
+# internet and opens no window. Updates stay small: everyone updates from inside the app (Settings >
+# Updates). A new Setup is built when the installer, the desktop app or its packages change; before
+# it is published, it is installed here and the app is started from it.
 #
 # The team voice clip is NOT in this Setup: release downloads of a public repo are public. Send the
 # clip with the .env file; teammates import both in Settings > Import / export.
@@ -21,6 +23,7 @@ on:
       - "install.ps1"
       - "tools/**"
       - "requirements*.txt"
+      - "remotion-composer/package*.json"
       - ".env.example"
       - "tests/contracts/test_desktop_*.py"
       - "tests/contracts/test_voxcpm_tts.py"
@@ -77,7 +80,7 @@ jobs:
       - name: Installer scripts parse
         shell: pwsh
         run: |
-          foreach ($file in "install.ps1", "installer/build.ps1", "installer/fetch-runtime.ps1") {
+          foreach ($file in "install.ps1", "installer/build.ps1", "installer/fetch-runtime.ps1", "installer/prepare-app.ps1") {
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile("$PWD\$file", [ref]$null, [ref]$errors) | Out-Null
             if ($errors) { $errors | ForEach-Object { Write-Error "${file}: $($_.Message)" }; exit 1 }
@@ -99,7 +102,7 @@ jobs:
           $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ }
           if (-not $iscc) { choco install innosetup -y --no-progress }
 
-      - name: Build the Setup (with Python, Node.js, ffmpeg and Git inside)
+      - name: Build the Setup (programs and the app inside)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}   # GitHub API lookups for the Python and Git downloads
@@ -111,6 +114,34 @@ jobs:
           "SETUP_MB=$mb" >> $env:GITHUB_ENV
           "AI Director Setup: $mb MB" >> $env:GITHUB_STEP_SUMMARY
 
+      - name: Install it here and start the app from it
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "AI Director"
+          $p = Start-Process ".\AI-Director-Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The Setup exited with $($p.ExitCode)" }
+          $app = Join-Path $dir "app"
+          foreach ($f in ".venv\Scripts\pythonw.exe", "desktop\ui\dist\index.html", "remotion-composer\node_modules\.bin\remotion.cmd", ".git\HEAD") {
+            if (-not (Test-Path (Join-Path $app $f))) { throw "Missing after install: $f (the Setup fell back to downloading?)" }
+          }
+          $py = Join-Path $app ".venv\Scripts\python.exe"
+          $server = Start-Process $py -ArgumentList "-m", "desktop", "--no-browser", "--port", "4799" -WorkingDirectory $app -PassThru
+          try {
+            $ok = $false
+            foreach ($i in 1..60) {
+              try { $s = Invoke-RestMethod "http://127.0.0.1:4799/api/setup?fresh=1" -TimeoutSec 20; $ok = $true; break } catch { Start-Sleep 2 }
+            }
+            if (-not $ok) { throw "The installed app did not answer" }
+            $s.checks | ForEach-Object { "{0,-8} {1,-40} {2}" -f ($(if ($_.ok) { "ok" } else { "MISSING" })), $_.label, $_.detail }
+            foreach ($id in "python", "node", "ffmpeg", "npm", "git") {
+              $c = $s.checks | Where-Object id -eq $id
+              if (-not $c.ok) { throw "The installed app reports '$($c.label)' missing: $($c.detail)" }
+            }
+            $page = Invoke-WebRequest "http://127.0.0.1:4799/" -UseBasicParsing
+            if ($page.StatusCode -ne 200) { throw "The app page did not load" }
+            "Installed app OK" >> $env:GITHUB_STEP_SUMMARY
+          } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+
       - name: Publish the release
         shell: pwsh
         env:
@@ -121,8 +152,9 @@ jobs:
           $notes = @"
           **Download ``AI-Director-Setup.exe`` below** and double-click it (no administrator rights needed).
 
-          About $env:SETUP_MB MB. Python, Node.js, ffmpeg and Git are inside, so nothing needs installing first. It downloads
-          AI Director from ``main`` (internet needed) and puts it on the desktop and in the Start menu. The first install takes a few minutes.
+          About $env:SETUP_MB MB. Everything is inside: AI Director, Python, Node.js, ffmpeg, Git and the video renderer.
+          Installing takes a minute or two, opens no other window and needs no internet. On its first start the app
+          installs the Lemo-Opuscar style library by itself (the Setup page shows the progress).
 
           Windows may say "Windows protected your PC" because the Setup isn't signed: click **More info**, then **Run anyway**.
 

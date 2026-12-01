@@ -114,3 +114,10 @@
   .studio-hint { display: none; }
   .studio-row { justify-content: flex-end; }
 }
+
+/* ---- approvals switch (ApprovalMode.tsx) */
+.studio-mode select { appearance: none; background: none; border: 1px solid var(--line); border-radius: var(--pill); padding: 3px 10px; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; }
+.studio-mode select:hover { color: var(--ink); border-color: var(--line-strong); }
+.studio-mode.auto select { color: var(--ember); border-color: color-mix(in srgb, var(--ember) 45%, transparent); }
+.studio-mode.full select { color: var(--bg); background: var(--ember); border-color: var(--ember); }
+.studio-mode option { color: var(--ink); background: var(--panel); }

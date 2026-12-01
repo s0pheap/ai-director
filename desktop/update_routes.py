@@ -2,11 +2,14 @@
 
     GET  /api/update          this version + the last check (no network)
     POST /api/update/check    git fetch, then how many changes are waiting and what they are
-    POST /api/update/run      close the app, run install.ps1 in its own window, open the app again
+    POST /api/update/start    update in the background, no window (job "update": GET /api/jobs/update)
+    POST /api/update/restart  open the app again on the new version
+    POST /api/update/run      the full update: close the app, run install.ps1 in its own window, reopen
 
-The update itself is install.ps1 (pull, packages, page build), started with -WaitPid so it waits
-for this process to exit (files in use can't be replaced), and -Relaunch to open the app after.
-Refused while a turn is queued or running: quitting would stop it.
+The background update pulls the code, then redoes only what the new code needs: Python packages
+when requirements*.txt changed, the app page when desktop/web changed, the Remotion packages when
+remotion-composer/package*.json changed. The full update (install.ps1 with -WaitPid / -Relaunch)
+stays as the fallback when a step fails. Both are refused while a turn is queued or running.
 """
 
 from __future__ import annotations
@@ -64,6 +67,69 @@ def check_remote(root: Path = REPO_ROOT) -> dict[str, Any]:
     return {"upstream": upstream, "behind": behind, "ahead": ahead, "changes": changes}
 
 
+def update_steps(root: Path = REPO_ROOT) -> list:
+    """The background update, as job steps (see desktop.jobs)."""
+    from desktop.jobs import JobError, Step
+
+    ctx: dict[str, Any] = {"changed": []}
+    gitexe = shutil.which("git") or "git"
+    npm = shutil.which("npm") or "npm"
+    npx = shutil.which("npx") or "npx"
+    py = root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+    def prepare(say: Callable[[str], None]) -> None:
+        for lock in LOCKFILES:  # npm rewrites these on install: not the person's changes
+            try:
+                git("checkout", "--", lock, root=root)
+            except RuntimeError:
+                pass
+        try:  # the repository was renamed: GitHub redirects, but use the new address
+            origin = git("remote", "get-url", "origin", root=root)
+            if origin.lower().rstrip("/").removesuffix(".git") == "https://github.com/s0pheap/openmontage":
+                git("remote", "set-url", "origin", "https://github.com/s0pheap/ai-director.git", root=root)
+                say("The code now comes from github.com/s0pheap/ai-director (the repository was renamed).")
+        except RuntimeError:
+            pass
+        local = local_version(root)
+        if not local.get("ok"):
+            raise JobError(f"Can't read this copy's version: {local.get('error')}")
+        if local["local_changes"]:
+            raise JobError("This copy has its own changes, so it won't update itself: "
+                           + ", ".join(local["local_changes"][:3]))
+        ctx["old"] = git("rev-parse", "HEAD", root=root)
+
+    def compare(say: Callable[[str], None]) -> None:
+        new = git("rev-parse", "HEAD", root=root)
+        ctx["changed"] = git("diff", "--name-only", ctx["old"], new, root=root).splitlines() if new != ctx["old"] else []
+        ctx["commits"] = int(git("rev-list", "--count", f"{ctx['old']}..{new}", root=root) or 0) if ctx["changed"] else 0
+        say(f"{ctx['commits']} new change(s), {len(ctx['changed'])} file(s)")
+
+    def touched(*prefixes: str) -> Callable[[], bool]:
+        return lambda: not any(f.startswith(prefixes) for f in ctx["changed"])  # skip when untouched
+
+    web, composer = root / "desktop" / "web", root / "remotion-composer"
+    return [
+        Step("Getting ready", prepare),
+        Step("Downloading the new version", [gitexe, "pull", "--ff-only"], cwd=root, timeout=600),
+        Step("Looking at what changed", compare),
+        Step("Python packages", [str(py), "-m", "pip", "install", "-r", "requirements.txt", "-r",
+                                 "requirements-desktop.txt"], cwd=root, skip=touched("requirements")),
+        Step("App page: packages", [npm, "ci", "--no-audit", "--no-fund"], cwd=web, skip=touched("desktop/web/")),
+        Step("App page: building", [npm, "run", "build"], cwd=web, skip=touched("desktop/web/")),
+        Step("Remotion packages", [npm, "ci", "--no-audit", "--no-fund"], cwd=composer,
+             skip=touched("remotion-composer/package")),
+        Step("Remotion browser", [npx, "remotion", "browser", "ensure"], cwd=composer,
+             skip=touched("remotion-composer/package")),
+    ]
+
+
+def relaunch_command(root: Path = REPO_ROOT) -> list[str]:
+    """This app again, windowed, once this process has exited."""
+    exe = Path(sys.executable)
+    windowed = exe.with_name("pythonw.exe")
+    return [str(windowed if windowed.is_file() else exe), "-m", "desktop", "--window", "--wait-pid", str(os.getpid())]
+
+
 def later(seconds: float, fn: Callable[[], None]) -> None:
     threading.Timer(seconds, fn).start()
 
@@ -91,12 +157,31 @@ def add_update_routes(app: FastAPI, worker: Any, root: Path = REPO_ROOT,
         state["checked"] = time.time()
         return update_status()
 
+    def refuse_when_busy() -> None:
+        if worker.current is not None or getattr(worker, "queued", None):
+            raise HTTPException(409, "A video is being made. Let it finish (or stop it), then update.")
+
+    @app.post("/api/update/start")
+    def update_start() -> dict[str, Any]:
+        from desktop import jobs
+
+        refuse_when_busy()
+        return jobs.start("update", "Update AI Director", update_steps(root))
+
+    @app.post("/api/update/restart")
+    def update_restart() -> dict[str, Any]:
+        refuse_when_busy()
+        subprocess.Popen(relaunch_command(root), cwd=root, close_fds=True,  # noqa: S603 - fixed command
+                         creationflags=NO_WINDOW | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                         | getattr(subprocess, "DETACHED_PROCESS", 0))
+        later(1.0, exit_app or exit_now)
+        return {"ok": True}
+
     @app.post("/api/update/run")
     def update_run() -> dict[str, Any]:
         if sys.platform != "win32":
             raise HTTPException(400, "Updating from the app works on Windows; run install.ps1 here instead.")
-        if worker.current is not None or getattr(worker, "queued", None):
-            raise HTTPException(409, "A video is being made. Let it finish (or stop it), then update.")
+        refuse_when_busy()
         script = root / "install.ps1"
         if not script.is_file():
             raise HTTPException(500, "install.ps1 is missing from this copy")
