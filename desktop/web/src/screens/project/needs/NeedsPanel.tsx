@@ -7,9 +7,10 @@ import type { ReactNode } from "react";
 import type { TabProps } from "../ProjectScreen";
 import { api, errorText, urls } from "../../../api/client";
 import { useLive } from "../../../api/live";
-import type { CardAnswer, CheckpointCard, PendingCard, PermissionCard, QuestionCard } from "../../../api/types";
+import type { Board, CardAnswer, CheckpointCard, PendingCard, PermissionCard, QuestionCard, StageEntry } from "../../../api/types";
+import type { ProjectTab } from "../../../app/store";
 import { useApp } from "../../../app/store";
-import { Badge, Button, Frame, Icon, IconButton, ago, label, useToast } from "../../../ui";
+import { Badge, Button, Frame, Icon, IconButton, Progress, ago, label, useToast } from "../../../ui";
 import type { IconName } from "../../../ui";
 import "./needs.css";
 
@@ -32,10 +33,17 @@ export function NeedsPanel({ project, board, reloadBoard }: TabProps) {
     return () => void (live.current = false);
   }, []);
 
+  const steps = stepsOf(board);
   const answer: Answer = (card, a) => {
     setHidden((s) => new Set(s).add(card.id));
     api.answer(project, card.id, a)
       .then(() => {
+        if (card.kind === "checkpoint" && "status" in a) {
+          const next = nextStep(steps, card.stage);
+          toast(a.status === "changes_requested"
+            ? `Sent your changes for ${label(card.stage)}: the agent reworks it and asks again.`
+            : `${label(card.stage)} approved.${next ? ` Next: ${label(next.name)}.` : " That was the last step."}`);
+        }
         refreshProjects();
         if (card.kind === "checkpoint") reloadBoard();
         load();
@@ -54,6 +62,7 @@ export function NeedsPanel({ project, board, reloadBoard }: TabProps) {
   const open = (cards || []).filter((c) => !hidden.has(c.id));
   return (
     <div className="needs">
+      <Steps steps={steps} waiting={open.length > 0} />
       <header className="needs-head">
         <h2>Needs you</h2>
         <Badge n={open.length} />
@@ -71,7 +80,7 @@ export function NeedsPanel({ project, board, reloadBoard }: TabProps) {
           {open.map((c) =>
             c.kind === "question" ? <Question key={c.id} card={c} onAnswer={answer} />
               : c.kind === "permission" ? <Permission key={c.id} card={c} onAnswer={answer} />
-                : <Checkpoint key={c.id} card={c} onAnswer={answer} project={project} hasStoryboard={!!board?.storyboard?.scenes.length} />,
+                : <Checkpoint key={c.id} card={c} onAnswer={answer} project={project} steps={steps} hasStoryboard={!!board?.storyboard?.scenes.length} />,
           )}
         </div>
       )}
@@ -107,6 +116,61 @@ function ForgetAlways({ project, tick }: { project: string; tick: unknown }) {
       <span>{count === 1 ? "1 thing is" : `${count} things are`} always allowed in this project.</span>
       <Button size="sm" variant="ghost" busy={busy} onClick={forget}>Forget</Button>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- progress
+const stepsOf = (board: Board | null): StageEntry[] => (board?.stages || []).filter((s) => !s.undeclared);
+const nextStep = (steps: StageEntry[], stage: string) => steps[steps.findIndex((s) => s.name === stage) + 1] || null;
+
+function stepState(s: StageEntry): { text: string; tone: "done" | "now" | "wait" | "bad" | "todo" } {
+  if (s.status === "completed") return { text: s.human_approved ? "Approved by you" : "Done", tone: "done" };
+  if (s.status === "awaiting_human") return { text: "Waiting for your review", tone: "wait" };
+  if (s.status === "in_progress") {
+    return s.stalled
+      ? { text: `No news for ${s.stalled_minutes ?? "a few"} min`, tone: "bad" }
+      : { text: "Working on it", tone: "now" };
+  }
+  if (s.status === "failed") return { text: "Failed", tone: "bad" };
+  return { text: s.gated ? "You review it" : "", tone: "todo" };
+}
+
+/** Where the video is: "3 of 8 steps done", the current step, and every step with its state. */
+function Steps({ steps, waiting }: { steps: StageEntry[]; waiting: boolean }) {
+  const [open, setOpen] = useState<boolean | null>(null); // null: open only while nothing needs you
+  if (!steps.length) return null;
+  const done = steps.filter((s) => s.status === "completed").length;
+  const current = steps.find((s) => s.status === "awaiting_human") || steps.find((s) => s.status === "in_progress")
+    || steps.find((s) => s.status === "failed") || steps.find((s) => s.status !== "completed");
+  const shown = open ?? !waiting;
+  const now = current ? stepState(current) : null;
+  return (
+    <section className="needs-steps" aria-label="Progress">
+      <button className="needs-steps-head" onClick={() => setOpen(!shown)} aria-expanded={shown}>
+        <span className="needs-steps-count">{done === steps.length ? "All steps done" : `${done} of ${steps.length} steps done`}</span>
+        <span className="needs-steps-toggle">{shown ? "Hide steps" : "Show steps"}</span>
+      </button>
+      <Progress value={done / steps.length} />
+      {current && now && !shown && (
+        <p className={`needs-steps-now ${now.tone}`}>
+          <b>Step {steps.indexOf(current) + 1}: {label(current.name)}</b>{now.text ? ` · ${now.text}` : ""}
+        </p>
+      )}
+      {shown && (
+        <ol className="needs-steps-list">
+          {steps.map((s, i) => {
+            const st = stepState(s);
+            return (
+              <li key={s.name} className={st.tone}>
+                <i>{st.tone === "done" ? <Icon name="check" size={11} /> : i + 1}</i>
+                <span>{label(s.name)}</span>
+                {st.text && <small>{st.text}</small>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }
 
@@ -205,11 +269,55 @@ const base = (p: string) => p.split("/").pop() || p;
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 // ---- checkpoint: stage review
-function Checkpoint({ card, onAnswer, project, hasStoryboard }: { card: CheckpointCard; onAnswer: Answer; project: string; hasStoryboard: boolean }) {
+/** The tab where a stage's work can be read in full. */
+function tabFor(stage: string, hasStoryboard: boolean): ProjectTab | null {
+  if (/brief|research|idea|proposal|script|narrat/.test(stage)) return "script";
+  if (/render|compose|edit|publish|final|export/.test(stage)) return "media";
+  return hasStoryboard ? "storyboard" : null;
+}
+
+/** "Intro. 1. a 2. b 3. c" -> intro + numbered items (only when they count up 1, 2, 3...). */
+function splitBeats(text: string): { intro: string; items: string[] } {
+  const marks: number[] = [];
+  const re = /(^|\s)(\d{1,2})\.\s/g;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    if (Number(m[2]) === marks.length + 1) marks.push(m.index + m[1].length);
+  }
+  if (marks.length < 3) return { intro: text, items: [] };
+  const items = marks.map((at, i) => text.slice(at, marks[i + 1] ?? text.length).replace(/^\d{1,2}\.\s*/, "").trim());
+  return { intro: text.slice(0, marks[0]).trim(), items };
+}
+
+function Summary({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const { intro, items } = splitBeats(text || "");
+  const long = items.length ? items.length > 4 : text.length > 420;
+  const cut = long && !all;
+  return (
+    <div className="needs-summary">
+      {intro && <p className={`needs-text ${cut && !items.length ? "needs-clamp" : ""}`}>{intro}</p>}
+      {items.length > 0 && (
+        <ol className="needs-beats">
+          {(cut ? items.slice(0, 3) : items).map((b, i) => <li key={i}>{b}</li>)}
+        </ol>
+      )}
+      {long && (
+        <button className="needs-more" onClick={() => setAll(!all)}>
+          {all ? "Show less" : items.length ? `Show all ${items.length}` : "Show all"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Checkpoint({ card, onAnswer, project, steps, hasStoryboard }: { card: CheckpointCard; onAnswer: Answer; project: string; steps: StageEntry[]; hasStoryboard: boolean }) {
   const { go } = useApp();
   const [notes, setNotes] = useState("");
   const [need, setNeed] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const at = steps.findIndex((s) => s.name === card.stage);
+  const next = at >= 0 ? steps[at + 1] || null : null;
+  const tab = tabFor(card.stage, hasStoryboard);
   const media = (card.artifacts || []).filter((a) => MEDIA.test(a));
   const files = (card.artifacts || []).filter((a) => !MEDIA.test(a));
   const approve = () => {
@@ -226,7 +334,7 @@ function Checkpoint({ card, onAnswer, project, hasStoryboard }: { card: Checkpoi
     onAnswer(card, { status: "changes_requested", notes: n });
   };
   return (
-    <Shell icon="check" kind={<>Checkpoint · {label(card.stage)}</>} created={card.created} hot>
+    <Shell icon="check" kind={<>{at >= 0 ? `Step ${at + 1} of ${steps.length}` : "Review"} · {label(card.stage)}</>} created={card.created} hot>
       <h3 className="needs-title">{label(card.stage)} ready for review</h3>
       {media.length > 0 && (
         <div className={`needs-thumbs n${Math.min(media.length, 3)}`}>
@@ -237,7 +345,7 @@ function Checkpoint({ card, onAnswer, project, hasStoryboard }: { card: Checkpoi
           ))}
         </div>
       )}
-      <p className="needs-text">{card.summary}</p>
+      <Summary text={card.summary} />
       {!!card.decisions?.length && (
         <ul className="needs-decisions">
           {card.decisions.map((d) => <li key={d}>{d}</li>)}
@@ -260,10 +368,15 @@ function Checkpoint({ card, onAnswer, project, hasStoryboard }: { card: Checkpoi
       <div className="needs-acts">
         <Button size="sm" variant="primary" icon="check" onClick={approve}>{notes.trim() ? "Approve with notes" : "Approve"}</Button>
         <Button size="sm" onClick={change}>Ask for changes</Button>
-        {hasStoryboard && (
-          <Button size="sm" variant="ghost" onClick={() => go({ view: "project", project, tab: "storyboard" })}>Open storyboard</Button>
+        {tab && (
+          <Button size="sm" variant="ghost" onClick={() => go({ view: "project", project, tab })}>Open {tab}</Button>
         )}
       </div>
+      {at >= 0 && (
+        <p className="needs-next">
+          {next ? <>Approving moves on to <b>{label(next.name)}</b>.</> : "This is the last step."}
+        </p>
+      )}
     </Shell>
   );
 }

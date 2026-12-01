@@ -63,3 +63,47 @@
 
 .needs-always { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 10px 2px 0; color: var(--muted); font-size: var(--fs-xs); border-top: 1px solid var(--line); }
 .needs-always span { flex: 1; }
+
+/* progress: "3 of 8 steps done", the current step, every step with its state */
+.needs-steps { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); flex: none; }
+.needs-steps-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; background: none; border: 0; padding: 0 0 8px; text-align: left; cursor: pointer; }
+.needs-steps-count { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.needs-steps-toggle { font-size: var(--fs-xs); color: var(--muted); }
+.needs-steps-head:hover .needs-steps-toggle { color: var(--ink-2); }
+.needs-steps-now { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.needs-steps-now b { color: var(--ink-2); font-weight: 500; }
+.needs-steps-now.wait b { color: var(--ember); }
+.needs-steps-now.bad b { color: var(--bad); }
+.needs-steps-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; }
+.needs-steps-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 3px 0; font-size: var(--fs-sm); color: var(--muted); }
+.needs-steps-list li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.needs-steps-list li small { font-size: var(--fs-xs); color: var(--dim); white-space: nowrap; }
+.needs-steps-list i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: var(--fs-xs); border: 1px solid var(--line-strong); color: var(--dim); }
+.needs-steps-list .icon { width: 11px; height: 11px; }
+.needs-steps-list li.done { color: var(--ink-2); }
+.needs-steps-list li.done i { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+.needs-steps-list li.done small { color: var(--ok); }
+.needs-steps-list li.now, .needs-steps-list li.wait { color: var(--ink); font-weight: 500; }
+.needs-steps-list li.now i { border-color: var(--ink-2); color: var(--ink); }
+.needs-steps-list li.wait i { background: var(--ember-soft); border-color: var(--ember); color: var(--ember); }
+.needs-steps-list li.wait small { color: var(--ember); }
+.needs-steps-list li.bad i { border-color: var(--bad); color: var(--bad); }
+.needs-steps-list li.bad small { color: var(--bad); }
+
+/* checkpoint summary: numbered beats, long text folds */
+.needs-summary { margin: 0 0 10px; }
+.needs-summary .needs-text { margin-bottom: 6px; }
+.needs-clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.needs-beats { margin: 0 0 4px; padding-left: 20px; font-size: var(--fs-sm); line-height: 1.5; color: var(--ink-2); display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere; }
+.needs-beats li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.needs-more { background: none; border: 0; padding: 0; font-size: var(--fs-xs); color: var(--ember); cursor: pointer; }
+.needs-more:hover { text-decoration: underline; }
+.needs-next { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+.needs-next b { color: var(--ink-2); font-weight: 500; }
+
+@media (max-width: 1100px) {
+  .needs-steps { padding: 12px var(--pad) 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .needs-card { animation: none; }
+}
