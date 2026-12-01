@@ -67,5 +67,11 @@ git -C $out checkout --quiet -- remotion-composer/package-lock.json desktop/web/
 $dirty = (git -C $out status --porcelain --untracked-files=no | Out-String).Trim()
 if ($dirty) { throw "The prepared code has changes git can see; the in-app Update would refuse:`n$dirty" }
 
+# git clone marks .git Hidden, and Inno Setup leaves hidden files out of the Setup: without .git the
+# installed app could not update itself. Nothing here needs to be hidden.
+Get-ChildItem $out -Recurse -Force -Attributes Hidden | ForEach-Object { $_.Attributes = $_.Attributes -band -bnot [IO.FileAttributes]::Hidden }
+$hidden = @(Get-ChildItem $out -Recurse -Force -Attributes Hidden).Count
+if ($hidden) { throw "$hidden files in $out are still hidden and would be left out of the Setup." }
+
 $mb = [math]::Round(((Get-ChildItem $out -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB))
 Write-Host "`nApp folder ready: $out ($mb MB, $commit)" -ForegroundColor Green

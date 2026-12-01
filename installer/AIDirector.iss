@@ -114,7 +114,9 @@ begin
     WizardForm.StatusLabel.Caption :=
       'Installing AI Director and what it needs (a window shows the progress; this takes several minutes)...';
     Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"' +
-              ' -Dir "' + ExpandConstant('{app}\app') + '" -Repo "{#Repo}" -Branch "{#Branch}" -NoShortcut -PauseOnError';
+              ' -Dir "' + ExpandConstant('{app}\app') + '" -Repo "{#Repo}" -Branch "{#Branch}" -NoShortcut';
+    if not WizardSilent() then
+      Params := Params + ' -PauseOnError';  // silent (/VERYSILENT, the GitHub test): nobody to press a key
     if not Exec('powershell.exe', Params, '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
       ResultCode := -1;
     if (ResultCode <> 0) or not FileExists(ExpandConstant('{app}\app\.venv\Scripts\pythonw.exe')) then
@@ -122,10 +124,11 @@ begin
       // no app to open: don't leave shortcuts that do nothing
       DeleteFile(ExpandConstant('{autodesktop}\{#Name}.lnk'));
       DeleteFile(ExpandConstant('{autoprograms}\{#Name}.lnk'));
-      MsgBox('AI Director did not finish installing, so no shortcut was made.' #13#10#13#10 +
+      // Suppressible: a silent install (/SUPPRESSMSGBOXES) must not wait on a box nobody sees
+      SuppressibleMsgBox('AI Director did not finish installing, so no shortcut was made.' #13#10#13#10 +
              'Check your internet connection and run AI Director Setup again: it picks up where it stopped.' #13#10#13#10 +
              'If it fails again, send this file to the team:' #13#10 +
-             ExpandConstant('{localappdata}\OpenMontageDesktop\install.log'), mbError, MB_OK);
+             ExpandConstant('{localappdata}\OpenMontageDesktop\install.log'), mbError, MB_OK, IDOK);
     end;
   end;
 end;
@@ -133,8 +136,8 @@ end;
 function InitializeUninstall(): Boolean;
 begin
   Result := True;
-  if MsgBox('Close AI Director before uninstalling (right-click its tray icon, Quit).' #13#10#13#10 +
-            'Continue?', mbConfirmation, MB_YESNO) = IDNO then
+  if SuppressibleMsgBox('Close AI Director before uninstalling (right-click its tray icon, Quit).' #13#10#13#10 +
+            'Continue?', mbConfirmation, MB_YESNO, IDYES) = IDNO then
     Result := False;
 end;
 
@@ -142,9 +145,10 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    if MsgBox('Also delete your AI Director projects, the downloaded code, your saved keys and settings?' #13#10#13#10 +
+    // silent uninstall: keep everything (the safe answer)
+    if SuppressibleMsgBox('Also delete your AI Director projects, the downloaded code, your saved keys and settings?' #13#10#13#10 +
               'Choose No to keep them (installing again later picks them up).',
-              mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+              mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
     begin
       DelTree(ExpandConstant('{app}\app'), True, True, True);
       DelTree(ExpandConstant('{localappdata}\OpenMontageDesktop'), True, True, True);
