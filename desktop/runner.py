@@ -69,6 +69,7 @@ APPEND_PROMPT = """You are running inside AI Director, the OpenMontage desktop a
 - OpenMontage tools are offered directly as mcp__openmontage__<tool name>; prefer them over `python -c` with the registry. A call that answers `status: running` is still working: wait with mcp__openmontage__tool_job. Paid tools ask the person before they run.
 - API keys are configured in the app; never read, print or ask for them. Tools read them themselves.
 - An action outside the allow list is shown to the person to allow or refuse. A refusal is their decision: do not rephrase the command to get around it.
+- Shell commands: start each one with the program (python, ffmpeg, ffprobe, node...) and write paths out instead of building a script inside the command; put longer logic in a .py file under projects/{project}/scripts/. PYTHONPATH already points at the repo. Everyday commands built like that run without asking the person; loops, script blocks and `$(...)` always ask.
 - Keep chat replies short: what you did, what is next. Details belong in the project artifacts.
 - This app shows the production board itself: skip `python -m backlot open` (it is blocked here).
 """
@@ -603,8 +604,11 @@ class Worker:
         waits = [_env_float("DESKTOP_PERSON_WAIT_S", 600), _env_float("DESKTOP_CHECKPOINT_WAIT_S", 1800)]
         waits += [float(v) for k, v in self.server_env.items() if k.endswith("_WAIT_S")]
         wait = max(waits)
-        return {**clean_env(), **session.mcp_env(), "OPENMONTAGE_DESKTOP": "1",
-                "MCP_TOOL_TIMEOUT": str(int(wait * 1000 + 120_000))}
+        env = {**clean_env(), **session.mcp_env(), "OPENMONTAGE_DESKTOP": "1",
+               "MCP_TOOL_TIMEOUT": str(int(wait * 1000 + 120_000))}
+        # project scripts import the repo's packages (tools, lib) without setting PYTHONPATH themselves
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (str(REPO_ROOT), env.get("PYTHONPATH", "")) if p)
+        return env
 
     def _prepare(self, turn: Turn) -> None:
         session = turn.session

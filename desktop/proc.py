@@ -73,9 +73,12 @@ if WINDOWS:
 
 
 def popen_kwargs() -> dict:
-    """Own process group; on Windows also suspended until ``contain`` resumes it."""
+    """Own process group; on Windows also suspended until ``contain`` resumes it, and with a hidden
+    console: the app runs without one (pythonw), so Windows would otherwise open a console window
+    for claude, and every program it starts (bash, python, ffmpeg...) shares that hidden one."""
     if WINDOWS:
-        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | _CREATE_SUSPENDED}
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | _CREATE_SUSPENDED
+                | getattr(subprocess, "CREATE_NO_WINDOW", 0)}
     return {"start_new_session": True}
 
 

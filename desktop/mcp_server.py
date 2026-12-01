@@ -277,7 +277,7 @@ class Server:
         return extra
 
     def approve(self, args: dict[str, Any], cancelled: threading.Event | None = None) -> dict[str, Any]:
-        from desktop.approvals import describe, risk
+        from desktop.approvals import describe, everyday, risk
 
         tool = str(args.get("tool_name") or "")
         tool_input = args.get("input") if isinstance(args.get("input"), dict) else {}
@@ -286,7 +286,7 @@ class Server:
             verdict = {"behavior": "deny", "message": (
                 "API-key files (.env), Claude's settings and the desktop app's own files are off limits. "
                 "Tools read the keys themselves: call the OpenMontage tool instead.")}
-        elif self.approvals is not None and self.approvals.allowed_already(request):
+        elif everyday(request) or (self.approvals is not None and self.approvals.allowed_already(request)):
             verdict = {"behavior": "allow", "updatedInput": tool_input}
         else:
             card = describe(request, self._paid_extra(tool, tool_input))

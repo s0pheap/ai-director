@@ -9,7 +9,10 @@ Two layers:
    - ``ask``: installing packages, even through an allowed program (``python -m pip``, ``npm install``)
    - ``deny``: API-key files, the git folder, Claude's own settings and the app's state, for the
      file tools and for shell commands that name them
-   Anything not allowed goes to ``--permission-prompt-tool`` and becomes a card.
+   Anything not allowed goes to ``--permission-prompt-tool``. There, an everyday shell command
+   (``everyday``: every step a pipeline program, a quiet step or a plain variable setting, as
+   PowerShell commands often start ``$d = "projects/x"; ffprobe ...``) is allowed; the rest
+   becomes a card.
 2. **Remembered rules** (``remember`` / ``allowed_already``). "Always" is narrow on purpose:
 
        command  one program (``ffmpeg``, ``npx hyperframes``). It covers a command whose every step
@@ -255,6 +258,61 @@ def judge(command: str) -> tuple[list[str] | None, str | None]:
         if program not in _QUIET and program not in programs:
             programs.append(program)
     return programs, danger
+
+
+# Everyday pipeline programs: a command made only of these (plus quiet steps and plain variable
+# settings) runs without a card. The same programs settings.json allows when a command starts with
+# them; this also covers the steps PowerShell commands usually start with (``$d = "projects/x"; ...``).
+EVERYDAY = frozenset(("python", "python3", "py", "node", "ffmpeg", "ffprobe", "mkdir", "md", "cp", "mv", "copy",
+                      "move", "new-item", "ni", "copy-item", "cpi", "move-item", "mi", "out-null", "select",
+                      "npx remotion", "npx hyperframes", "npx @hyperframes/cli"))
+_VALUE = r"""(?:"[^"`]*"|'[^']*'|-?\d+(?:\.\d+)?|\$(?:env:)?\w+|\(Get-Location\)\.Path|\$PWD(?:\.Path)?)"""
+_LIST = rf"(?:{_VALUE}(?:\s*[,+]\s*{_VALUE})*|@\(\s*{_VALUE}(?:\s*,\s*{_VALUE})*\s*\))"
+# `$d = "projects/x"`, `$env:FOO = 'y'`, `$ids = "a","b"`: text only. `$x = Some-Command` runs a
+# command in PowerShell, so a bare word on the right is not plain.
+_PLAIN_SET = re.compile(rf"^\$(?:env:)?\w+\s*=\s*{_LIST}$", re.I)
+_JUST_TEXT = re.compile(r"""^(?:"[^"`]*"|'[^']*')$""")  # PowerShell prints a lone string: "ok"
+_QUOTED = re.compile(r""""[^"]*"|'[^']*'""")
+
+
+def everyday(request: dict[str, Any]) -> bool:
+    """A shell command whose every step is an everyday program, a quiet step or a plain setting.
+
+    Anything that installs, deletes, reaches the internet, changes git or the system, or hides a step
+    (``$(...)``, a backtick, ``{...}`` script blocks, redirection into a file) is not everyday."""
+    if request.get("tool_name") not in SHELLS:
+        return False
+    command = str((request.get("input") or {}).get("command") or "")
+    if not command.strip() or _SECRET_WORDS.search(command):
+        return False
+    if re.search(r"[{}]", _QUOTED.sub("", command)):  # a script block (foreach, ForEach-Object {...})
+        return False
+    steps = _steps(command)
+    if not steps:
+        return False
+    for step in steps:
+        if _PLAIN_SET.match(step) or _JUST_TEXT.match(step):
+            continue
+        words = _words(step)
+        if not words:
+            continue
+        if words[0][:1] in ("$", "%", "@", "(", "!"):
+            return False
+        program = _program(words[0])
+        args = words[1:]
+        first = next((a.lower() for a in args if not a.startswith("-")), "")
+        if _step_risk("npx" if program == "npx" else program, args):
+            return False
+        if program == "npx":
+            program = "npx " + first
+        if program in _QUIET or program in EVERYDAY:
+            continue
+        if program == "npm" and first == "run":
+            continue
+        if program == "git" and first in ("status", "diff", "log"):
+            continue
+        return False
+    return True
 
 
 def risk(request: dict[str, Any]) -> str | None:
