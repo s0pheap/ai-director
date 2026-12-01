@@ -3,6 +3,9 @@
 @import "@fontsource/inter/500.css";
 @import "@fontsource/inter/600.css";
 @import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/kantumruy-pro/400.css";   /* Khmer + Latin: the app's text font */
+@import "@fontsource/kantumruy-pro/500.css";
+@import "@fontsource/kantumruy-pro/600.css";
 
 :root {
   color-scheme: dark;
@@ -34,8 +37,8 @@
   --yt: #e8102e;
 
   /* type */
-  --font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --serif: "Instrument Serif", Georgia, serif;
+  --font: "Kantumruy Pro", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Instrument Serif", "Kantumruy Pro", Georgia, serif; /* Khmer letters in titles: Kantumruy Pro */
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   --fs-xs: 11.5px;
   --fs-sm: 12.5px;
