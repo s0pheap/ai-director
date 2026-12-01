@@ -5,7 +5,7 @@ pick a look, and approve each step. It runs on your PC; nothing is hosted for an
 
 ## Install on a teammate's PC (Windows)
 
-**Easiest:** download **[AI-Director-Setup.exe](https://github.com/s0pheap/OpenMontage/releases/latest/download/AI-Director-Setup.exe)**
+**Easiest:** download **[AI-Director-Setup.exe](https://github.com/s0pheap/ai-director/releases/latest/download/AI-Director-Setup.exe)**
 (GitHub builds it on every push to `main`: `.github/workflows/desktop.yml`) and double-click it. If Windows says
 "Windows protected your PC" (the Setup isn't signed): **More info > Run anyway**. It needs no administrator
 rights. It is about 240 MB: Python 3.12 (with the app's packages), Node.js, ffmpeg and Git are inside, so

@@ -12,7 +12,7 @@
   #define Branch "main"
 #endif
 #ifndef Repo
-  #define Repo "https://github.com/s0pheap/OpenMontage.git"
+  #define Repo "https://github.com/s0pheap/ai-director.git"
 #endif
 #define Name "AI Director"
 #define Version GetDateTimeString('yyyy.mm.dd', '', '')

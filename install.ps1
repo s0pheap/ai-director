@@ -10,7 +10,7 @@
 # Claude Code (and signing in) and the provider keys are handled in the app's Setup and Settings.
 # Run it again to update: the app's Settings > Updates does exactly that.
 param(
-  [string]$Repo = "https://github.com/s0pheap/OpenMontage.git",
+  [string]$Repo = "https://github.com/s0pheap/ai-director.git",
   [string]$Branch = "",
   [string]$Dir = "",
   [int]$WaitPid = 0,         # update: wait for the running app to close first
@@ -195,6 +195,12 @@ try {
       # (git reports on stderr; Windows PowerShell 5.1 would treat that as a stopping error here)
       $ErrorActionPreference = "Continue"
       git checkout -- remotion-composer/package-lock.json desktop/web/package-lock.json 2>$null
+      # the repo was renamed (OpenMontage -> ai-director): GitHub redirects, but point the copy at the new name
+      $origin = (git remote get-url origin 2>$null | Out-String).Trim()
+      if ($origin -match '^https://github\.com/s0pheap/OpenMontage(\.git)?/?$') {
+        git remote set-url origin $Repo
+        Write-Host "The code now comes from $Repo (the repository was renamed)."
+      }
       $ErrorActionPreference = "Stop"
       $dirty = git status --porcelain --untracked-files=no
       if ($dirty) { Warn "Local changes found: not updating the code (commit or stash them first)." }
