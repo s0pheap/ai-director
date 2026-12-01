@@ -24,14 +24,30 @@ import webbrowser
 from desktop import DEFAULT_PORT, STATE_DIR
 
 
-def _ask_running_copy(port: int) -> bool:
-    """Another copy runs: ask it to show its window. True when it answered."""
+def _ask_running_copy(port: int, wait_s: float = 0) -> bool | None:
+    """Another copy runs: ask it to show its window. True when it did, False when it has no window
+    (it runs in the browser), None when it never answered. It may still be starting (a fresh PC
+    can take a while, and a second click comes quickly), so keep asking for ``wait_s`` seconds."""
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            request = urllib.request.Request(f"http://127.0.0.1:{port}/api/window/show", data=b"{}", method="POST",
+                                             headers={"Content-Type": "application/json", "X-OpenMontage": "1"})
+            return bool(json.loads(urllib.request.urlopen(request, timeout=5).read()).get("ok"))
+        except (OSError, ValueError):
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(1)
+
+
+def _say(text: str) -> None:
+    """A message box: the window app has no console to print to."""
     try:
-        request = urllib.request.Request(f"http://127.0.0.1:{port}/api/window/show", data=b"{}", method="POST",
-                                         headers={"Content-Type": "application/json", "X-OpenMontage": "1"})
-        return bool(json.loads(urllib.request.urlopen(request, timeout=5).read()).get("ok"))
-    except (OSError, ValueError):
-        return False
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, text, "AI Director", 0x40)  # MB_ICONINFORMATION
+    except (AttributeError, OSError):
+        print(text)
 
 
 def _wait_for_exit(pid: int, timeout_s: float = 60) -> None:
@@ -104,7 +120,11 @@ def main() -> None:
         app = create_app(model=args.model, limits=limits,
                          show_window=window.show if window else None)
     except RuntimeError as exc:  # another copy already runs this state folder
-        if not _ask_running_copy(args.port) and not args.no_browser:
+        shown = _ask_running_copy(args.port, wait_s=60 if args.window else 5)
+        if shown is None and args.window:
+            _say("AI Director is already running but does not answer.\n\n"
+                 "Right-click its icon by the clock, choose Quit, then open AI Director again.")
+        elif not shown and not args.no_browser:  # it runs in the browser: open the page there
             webbrowser.open(url)
         print(exc)
         raise SystemExit(0) from exc

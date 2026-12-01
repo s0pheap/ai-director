@@ -78,6 +78,8 @@ class Window:
         import webview
 
         use_own_taskbar_identity()
+        # downloads (the video player's Download, saving a film) ask where to save; pywebview blocks them by default
+        webview.settings["ALLOW_DOWNLOADS"] = True
         self.window = webview.create_window(TITLE, self.url, width=1320, height=860, min_size=(720, 520),
                                             background_color="#0f0f0f")
         self.window.events.shown += lambda: set_window_icon(TITLE)
