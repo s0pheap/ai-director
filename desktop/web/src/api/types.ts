@@ -74,7 +74,7 @@ export interface PickedLook {
 }
 export type ChatEvent = EventBase &
   (
-    | { kind: "user"; text: string; look?: PickedLook }
+    | { kind: "user"; text: string; look?: PickedLook; attachments?: string[] }
     | { kind: "text"; text: string; sub?: boolean }
     | { kind: "tool"; id: string; name: string; input: unknown; sub?: boolean }
     | { kind: "tool_result"; id: string; is_error: boolean; text: string }
@@ -133,6 +133,14 @@ export interface CheckpointCard {
   cost_estimate_usd?: number | null;
 }
 export type PendingCard = QuestionCard | PermissionCard | CheckpointCard;
+
+/** POST /api/projects/{id}/attachments: a file saved in the project's inputs/ for the next message. */
+export interface Attachment {
+  path: string; // "inputs/<name>", sent back with the message
+  name: string;
+  size: number;
+  text: boolean; // slides / Word: their text was written next to them for the agent
+}
 
 export type CardAnswer =
   | { text: string } // question: 1-2000 chars

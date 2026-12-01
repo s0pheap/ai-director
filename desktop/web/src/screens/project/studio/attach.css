@@ -1,0 +1,17 @@
+/* Attaching files to a message (Studio composer and Home). Tokens only. */
+.attach-chips { list-style: none; margin: 0; padding: 0 12px 4px; display: flex; flex-wrap: wrap; gap: 6px; }
+.attach-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 3px 4px 3px 9px; border: 1px solid var(--line); border-radius: var(--pill); background: var(--raise); font-size: var(--fs-xs); color: var(--ink-2); }
+.attach-chip .icon { width: 12px; height: 12px; color: var(--muted); flex: none; }
+.attach-chip .spin { width: 12px; height: 12px; flex: none; }
+.attach-kind { color: var(--muted); flex: none; }
+.attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 240px; }
+.attach-chip.failed { border-color: var(--bad); color: var(--bad); }
+.attach-chip.failed .icon { color: var(--bad); }
+.attach-x { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 0; background: none; color: var(--muted); cursor: pointer; flex: none; }
+.attach-x:hover { background: var(--raise-2); color: var(--ink); }
+.attach-x .icon { width: 11px; height: 11px; }
+.attach-drop { outline: 2px dashed var(--ember); outline-offset: -2px; }
+
+/* the files on a message you sent */
+.attach-sent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.attach-sent .attach-chip { padding-right: 9px; }

@@ -271,7 +271,8 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (a === "projects" && c === "send") {
       const p = b, e = entry(p);
       if (e.busy) throw fail(409, "A turn is already queued or running for this project");
-      (events[p] ||= []).push(ev({ kind: "user", text: body.text, look: body.look }), ev({ kind: "status", status: "queued" }));
+      const names = (body.attachments || []).map((a: string) => a.replace(/^inputs\//, ""));
+      (events[p] ||= []).push(ev({ kind: "user", text: body.text || "(See the attached files.)", look: body.look, ...(names.length ? { attachments: names } : {}) }), ev({ kind: "status", status: "queued" }));
       e.busy = "running";
       e.has_session = true;
       setTimeout(() => {
@@ -279,6 +280,11 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
         e.busy = null;
       }, 1500);
       return { ok: true, turn: "mock" };
+    }
+    if (a === "projects" && c === "attachments") {
+      const name = url.searchParams.get("name") || "file";
+      if (!/\.(pdf|pptx|docx|txt|md|csv|json|png|jpe?g|webp|gif)$/i.test(name)) throw fail(400, `${name}: attach slides (.pptx), PDFs, Word (.docx), text or pictures`);
+      return { path: `inputs/${name}`, name, size: raw?.size ?? 0, text: /\.(pptx|docx)$/i.test(name) };
     }
     if (a === "projects" && c === "stop") {
       entry(b).busy = null;
@@ -362,6 +368,7 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (a === "settings" && b === "export") return { ok: true, exported: Object.keys(settings.status), path: "C:/OpenMontage/.env" };
     if (a === "tools" && b === "refresh") return { ok: true };
   }
+  if (method === "DELETE" && a === "projects" && c === "attachments") return { ok: true };
   if (method === "DELETE" && a === "projects" && c === "approvals") {
     forgotten.add(b);
     return { ok: true };

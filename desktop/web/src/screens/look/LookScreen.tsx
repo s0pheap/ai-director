@@ -81,7 +81,10 @@ export function LookScreen({ mode }: { mode: "pick" | "browse" }) {
     const hints = [draft.pipeline && draft.pipeline !== "Anything" ? `Kind of video: ${draft.pipeline}.` : "", `Format: ${draft.format}.`].filter(Boolean).join(" ");
     setStarting(true);
     try {
-      await api.send(draft.project, `${draft.text}\n\n${hints}`, look);
+      // files picked on Home go into the new project first; the message names them
+      const paths: string[] = [];
+      for (const f of draft.files || []) paths.push((await api.attach(draft.project, f)).path);
+      await api.send(draft.project, `${draft.text}\n\n${hints}`, look, paths);
       leaving.current = true;
       const project = draft.project;
       setDraft(null);

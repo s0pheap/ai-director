@@ -7,7 +7,8 @@ import type { KeyboardEvent } from "react";
 import { urls } from "../../api/client";
 import { slugFor, useApp } from "../../app/store";
 import type { Draft, ProjectItem } from "../../app/store";
-import { Button, Dot, Frame, Icon, IconButton, Segmented, ago, label } from "../../ui";
+import { Button, Dot, Frame, Icon, IconButton, Segmented, ago, label, useToast } from "../../ui";
+import { AttachButton, AttachChips, checkFiles, useDropFiles } from "../project/studio/Attach";
 import "./home.css";
 
 type Format = Draft["format"];
@@ -32,18 +33,27 @@ export function HomeScreen() {
   const [pipeline, setPipeline] = useState(draft?.pipeline ?? "Anything");
   const [format, setFormat] = useState<Format>(draft?.format ?? "16:9");
   const box = useRef<HTMLTextAreaElement>(null);
+  const toast = useToast();
+  // kept here until Pick a look starts the project, which uploads them into it
+  const [files, setFiles] = useState<File[]>(draft?.files ?? []);
+  const addFiles = (picked: File[]) => {
+    const { ok, problems } = checkFiles(picked, files.length);
+    problems.forEach((p) => toast(p, "bad"));
+    if (ok.length) setFiles((list) => [...list, ...ok]);
+  };
+  const drop = useDropFiles(addFiles, !ready);
 
   useEffect(() => {
     if (ready) box.current?.focus();
   }, [ready]);
 
-  const canSend = ready && text.trim().length > 0;
+  const canSend = ready && (text.trim().length > 0 || files.length > 0);
   const send = () => {
     if (!canSend) return;
-    const t = text.trim();
+    const t = text.trim() || "Make a video from the attached files.";
     // Coming back from "Edit request" keeps the id picked before, unless the request changed.
     const project = draft && draft.text === t ? draft.project : slugFor(t, projects.map((p) => p.id));
-    setDraft({ text: t, pipeline, format, project });
+    setDraft({ text: t, pipeline, format, project, files });
     go({ view: "look" });
   };
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -60,7 +70,7 @@ export function HomeScreen() {
         <h1 className="home-title">What are we making?</h1>
         <p className="home-sub">Tell the agent what to make. It plans, generates and edits; you approve each step.</p>
 
-        <form className="home-composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <form className={`home-composer ${drop.over ? "attach-drop" : ""}`} onSubmit={(e) => { e.preventDefault(); send(); }} {...drop.props}>
           <div className="home-bar">
             {ready ? (
               <>
@@ -85,7 +95,12 @@ export function HomeScreen() {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
           />
+          <AttachChips
+            items={files.map((f, i) => ({ key: `${i}-${f.name}`, name: f.name, state: "ready" as const }))}
+            onRemove={(key) => setFiles((list) => list.filter((f, i) => `${i}-${f.name}` !== key))}
+          />
           <div className="home-row">
+            <AttachButton onFiles={addFiles} disabled={!ready} />
             <span className="home-row-label">Format</span>
             <Segmented options={FORMATS} value={format} onChange={setFormat} />
             <span className="home-hint">Enter to continue · Shift+Enter for a new line</span>

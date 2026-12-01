@@ -11,12 +11,14 @@ import type { Busy, ChatEvent, PickedLook, TurnStatus } from "../../../api/types
 import { useApp } from "../../../app/store";
 import { Button, Icon, IconButton, Pill, Spinner, useToast } from "../../../ui";
 import { Markdown } from "./markdown";
+import { AttachButton, AttachChips, checkFiles, kindOf, useDropFiles } from "./Attach";
+import type { AttachItem } from "./Attach";
 import "./studio.css";
 
 type Ev<K extends ChatEvent["kind"]> = Extract<ChatEvent, { kind: K }>;
 
 type Row =
-  | { t: "user"; key: string; text: string; look?: PickedLook; at: number }
+  | { t: "user"; key: string; text: string; look?: PickedLook; files?: string[]; at: number }
   | { t: "text"; key: string; text: string; sub: boolean; who: boolean }
   | { t: "tool"; key: string; tool: Ev<"tool">; result?: Ev<"tool_result"> }
   | { t: "line"; key: string; text: string; tone: "ok" | "bad" | "muted"; end?: boolean };
@@ -49,7 +51,7 @@ function buildRows(events: ChatEvent[]): Row[] {
     const key = `e${e.n}`;
     switch (e.kind) {
       case "user":
-        rows.push({ t: "user", key, text: e.text, look: e.look, at: e.t });
+        rows.push({ t: "user", key, text: e.text, look: e.look, files: e.attachments, at: e.t });
         agentRun = false;
         break;
       case "text":
@@ -179,14 +181,39 @@ export function StudioTab({ project }: TabProps) {
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
   }, [text]);
 
-  const canSend = ready && !busy && !sending && text.trim().length > 0;
+  const [files, setFiles] = useState<AttachItem[]>([]);
+  const addFiles = (picked: File[]) => {
+    const { ok, problems } = checkFiles(picked, files.length);
+    problems.forEach((p) => toast(p, "bad"));
+    for (const f of ok) {
+      const key = `${f.name}-${Math.random().toString(36).slice(2, 8)}`;
+      setFiles((list) => [...list, { key, name: f.name, state: "uploading" }]);
+      api.attach(project, f)
+        .then((a) => setFiles((list) => list.map((it) => (it.key === key ? { ...it, name: a.name, path: a.path, state: "ready" } : it))))
+        .catch((e) => {
+          setFiles((list) => list.map((it) => (it.key === key ? { ...it, state: "failed" } : it)));
+          toast(`${f.name}: ${errorText(e)}`, "bad");
+        });
+    }
+  };
+  const removeFile = (key: string) => {
+    const it = files.find((x) => x.key === key);
+    setFiles((list) => list.filter((x) => x.key !== key));
+    if (it?.path) api.detach(project, it.path).catch(() => {});
+  };
+  const ready_ = files.filter((f) => f.state === "ready" && f.path);
+  const uploading = files.some((f) => f.state === "uploading");
+  const drop = useDropFiles(addFiles, !ready);
+
+  const canSend = ready && !busy && !sending && !uploading && (text.trim().length > 0 || ready_.length > 0);
   const send = async () => {
     if (!canSend) return;
     const message = text.trim();
     setSending(true);
     try {
-      await api.send(project, message);
+      await api.send(project, message, undefined, ready_.map((f) => f.path as string));
       setText("");
+      setFiles([]);
       setStateBusy("queued");
       stick.current = true;
       setAway(false);
@@ -223,7 +250,9 @@ export function StudioTab({ project }: TabProps) {
     ? "Finish Setup to start chatting with the agent."
     : busy
       ? "The agent is working. Stop it any time, or wait to send your next message."
-      : "Enter to send · Shift+Enter for a new line";
+      : uploading
+        ? "Attaching your files…"
+        : "Enter to send · Shift+Enter for a new line · attach slides, PDFs or documents";
 
   return (
     <div className="studio">
@@ -261,7 +290,7 @@ export function StudioTab({ project }: TabProps) {
       </div>
 
       <form className="studio-compose" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        <div className={`studio-box ${!ready ? "off" : ""}`}>
+        <div className={`studio-box ${!ready ? "off" : ""} ${drop.over ? "attach-drop" : ""}`} {...drop.props}>
           <label htmlFor="studio-text" className="sr-only">Message the agent</label>
           <textarea
             id="studio-text"
@@ -274,7 +303,9 @@ export function StudioTab({ project }: TabProps) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKey}
           />
+          <AttachChips items={files} onRemove={removeFile} />
           <div className="studio-row">
+            <AttachButton onFiles={addFiles} disabled={!ready} />
             <span className="studio-hint">{hint}</span>
             {!ready && <Button size="sm" icon="setup" onClick={() => go({ view: "setup" })}>Open Setup</Button>}
             {busy ? (
@@ -298,6 +329,15 @@ function RowView({ row, busy }: { row: Row; busy: boolean }) {
           <span className="studio-look" title={LOOK_SOURCE[row.look.kind] || ""}>
             <Pill tone="ember"><Icon name="sparkle" size={11} />{row.look.kind === "agent" ? "Agent picks the look" : row.look.name}</Pill>
           </span>
+        )}
+        {!!row.files?.length && (
+          <div className="attach-sent" aria-label="Attached files">
+            {row.files.map((f) => (
+              <span key={f} className="attach-chip" title={f}>
+                <Icon name="clip" size={12} /><span className="attach-kind">{kindOf(f)}</span><span className="attach-name">{f}</span>
+              </span>
+            ))}
+          </div>
         )}
         <div className="studio-bubble" title={new Date(row.at * 1000).toLocaleString()}>{row.text}</div>
       </div>

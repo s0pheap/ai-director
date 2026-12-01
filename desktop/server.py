@@ -5,6 +5,7 @@ Binds 127.0.0.1 only and rejects other Host headers (same rule as Backlot).
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
 import stat
@@ -14,14 +15,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from desktop import REPO_ROOT, STATE_DIR, appsettings
 from desktop.runner import PROJECT_ID, Limits, ProjectSession, Worker, auth_status
-from desktop import library
+from desktop import attachments, library
 from desktop.board_routes import add_board_routes
 from desktop.settings_routes import add_settings_routes
 from desktop.update_routes import add_update_routes
@@ -203,10 +204,61 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
                     raise HTTPException(400, str(exc)) from exc
                 shown = {"look": {"kind": str(look.get("kind")), "id": str(look.get("id") or ""),
                                   "name": str(look.get("name") or "")[:120]}}
-            turn = worker.submit(session, str(body.get("text") or ""), context, shown)
+            files = body.get("attachments") or []
+            if files:
+                try:
+                    said, names = attachments.instruction(project, project_dir(project), files)
+                except attachments.AttachmentError as exc:
+                    raise HTTPException(400, str(exc)) from exc
+                context = "\n\n".join(part for part in (context, said) if part)
+                shown = {**(shown or {}), "attachments": names}
+            text = str(body.get("text") or "").strip() or ("(See the attached files.)" if files else "")
+            turn = worker.submit(session, text, context, shown)
         except (RuntimeError, ValueError) as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"ok": True, "turn": turn.id}
+
+    def project_dir(project: str) -> Path:
+        if not PROJECT_ID.match(project):
+            raise HTTPException(400, "bad project id")
+        return registry.projects_dir / project
+
+    @app.post("/api/projects/{project}/attachments")
+    async def attach(project: str, request: Request, name: str) -> dict[str, Any]:
+        """One file for the next message (raw body), saved in projects/<project>/inputs/."""
+        too_big = HTTPException(413, f"a file can be at most {attachments.MAX_SIZE // (1024 * 1024)} MB")
+        if int(request.headers.get("content-length") or 0) > attachments.MAX_SIZE:
+            raise too_big
+        folder = project_dir(project)
+        try:
+            final = await asyncio.to_thread(attachments.target, folder, name)
+        except attachments.AttachmentError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        part = final.with_name(final.name + ".part")
+        size = 0
+        try:
+            with open(part, "wb") as out:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > attachments.MAX_SIZE:
+                        raise too_big
+                    await asyncio.to_thread(out.write, chunk)
+            if not size:
+                raise HTTPException(400, "that file is empty")
+            return await asyncio.to_thread(attachments.finish, folder, part, final)
+        except attachments.AttachmentError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        finally:
+            part.unlink(missing_ok=True)
+
+    @app.delete("/api/projects/{project}/attachments")
+    def detach(project: str, path: str) -> dict[str, Any]:
+        """Take back a file attached but not sent yet."""
+        try:
+            attachments.remove(project_dir(project), path)
+        except attachments.AttachmentError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return {"ok": True}
 
     @app.post("/api/projects/{project}/stop")
     def stop(project: str) -> dict[str, Any]:

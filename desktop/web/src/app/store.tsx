@@ -61,6 +61,8 @@ export interface Draft {
   pipeline: string; // a hint for the agent, e.g. "Product ad"
   format: "16:9" | "9:16" | "1:1";
   project: string;
+  /** Files picked on Home; uploaded into the new project when Pick a look starts it. */
+  files?: File[];
 }
 
 interface AppCtx {

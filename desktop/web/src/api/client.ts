@@ -5,7 +5,7 @@
 // without a running app or a paid turn.
 
 import type {
-  Board, BoardSummary, CardAnswer, ChatEvent, KeyCheck, Library, LookKind, PendingCard, ProjectEntry,
+  Attachment, Board, BoardSummary, CardAnswer, ChatEvent, KeyCheck, Library, LookKind, PendingCard, ProjectEntry,
   ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult } from "./types";
 import { mockFetch } from "./mock";
 
@@ -68,8 +68,14 @@ export const api = {
   pending: (p: string) => get<PendingCard[]>(`/api/projects/${enc(p)}/pending`),
   board: (p: string) => get<Board>(`/api/projects/${enc(p)}/board`),
   /** Start a turn. `look` only on the first message of a production (from Pick a look). */
-  send: (p: string, text: string, look?: { kind: LookKind; id?: string; name?: string }) =>
-    post<{ ok: true; turn: string }>(`/api/projects/${enc(p)}/send`, look ? { text, look } : { text }),
+  send: (p: string, text: string, look?: { kind: LookKind; id?: string; name?: string }, attachments?: string[]) =>
+    post<{ ok: true; turn: string }>(`/api/projects/${enc(p)}/send`, {
+      text, ...(look ? { look } : {}), ...(attachments?.length ? { attachments } : {}),
+    }),
+  /** One file for the next message (slides, PDF, Word, text, pictures); send its `path` with the message. */
+  attach: (p: string, file: File) =>
+    call<Attachment>("POST", `/api/projects/${enc(p)}/attachments?name=${enc(file.name)}`, undefined, file),
+  detach: (p: string, path: string) => call<{ ok: true }>("DELETE", `/api/projects/${enc(p)}/attachments?path=${enc(path)}`),
   stop: (p: string) => post<{ stopped: boolean }>(`/api/projects/${enc(p)}/stop`),
   answer: (p: string, cardId: string, answer: CardAnswer) =>
     post<{ ok: true }>(`/api/projects/${enc(p)}/answer/${enc(cardId)}`, answer),
