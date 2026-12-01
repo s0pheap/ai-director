@@ -132,15 +132,22 @@ def add_board_routes(app: FastAPI, state_root: Path, projects_dir: Path = PROJEC
         return await asyncio.to_thread(load_board_state, project_dir)
 
     def project_file(project: str, file_path: str) -> Path:
+        """A file of the project. Review cards name files as the agent wrote them: from the project
+        folder ("renders/a.png"), from the repo ("projects/<id>/renders/a.png") or with the full path."""
         project_dir = _safe_project_dir(project).resolve()
-        target = (project_dir / file_path).resolve()
-        try:
-            target.relative_to(project_dir)
-        except ValueError:
-            raise HTTPException(403, "path escapes project") from None
-        if not target.is_file():
-            raise HTTPException(404, "file not found")
-        return target
+        found = None
+        for base in (project_dir, REPO_ROOT):
+            target = (base / file_path).resolve()
+            try:
+                target.relative_to(project_dir)
+            except ValueError:
+                continue
+            if target.is_file():
+                return target
+            found = found or target
+        if found is None:
+            raise HTTPException(403, "path escapes project")
+        raise HTTPException(404, "file not found")
 
     @app.get("/media/{project}/{file_path:path}")
     async def media(project: str, file_path: str) -> FileResponse:

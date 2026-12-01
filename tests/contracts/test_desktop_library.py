@@ -234,3 +234,29 @@ def test_worker_context_not_shown(tmp_path):
     user = [e for e in session.events(0) if e["kind"] == "user"][0]
     assert user["text"] == "make it" and user["look"]["id"] == "chalkboard"
     os.environ.pop("UNUSED", None)
+
+
+def test_card_pictures_any_path_form(tmp_path, monkeypatch):
+    """Review cards name files from the project folder, from the repo or in full: all three show."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    import backlot.server as bs
+    from desktop import board_routes
+
+    repo = tmp_path / "repo"
+    still = repo / "projects" / "demo" / "renders" / "a.png"
+    still.parent.mkdir(parents=True)
+    still.write_bytes(b"png")
+    (repo / "secret.txt").write_text("no", encoding="utf-8")
+    monkeypatch.setattr(bs, "PROJECTS_DIR", repo / "projects")
+    monkeypatch.setattr(board_routes, "REPO_ROOT", repo)
+    app = FastAPI()
+    board_routes.add_board_routes(app, tmp_path / "state", repo / "projects")
+    with TestClient(app) as client:
+        for path in ("renders/a.png", "projects/demo/renders/a.png", still.as_posix()):
+            assert client.get(f"/media/demo/{path}").content == b"png", path
+        assert client.get("/media/demo/renders/missing.png").status_code == 404
+        assert client.get("/media/demo/projects/demo/renders/missing.png").status_code == 404
+        assert client.get("/media/demo/../secret.txt").status_code in (403, 404)
+        assert client.get("/media/demo/" + (repo / "secret.txt").as_posix()).status_code == 403
