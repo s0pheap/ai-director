@@ -363,6 +363,8 @@ def _thumbnail_for(source: Path, width: int) -> Optional[Path]:
                  "-i", str(source), "-frames:v", "1",
                  "-vf", f"scale={width}:-2", str(tmp)],
                 capture_output=True, timeout=30,
+                # the desktop app has no console: without this, each poster frame flashes a window
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if result.returncode != 0 or not tmp.is_file():
                 return None
