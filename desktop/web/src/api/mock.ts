@@ -5,7 +5,7 @@
 
 import type {
   Asset, Board, BoardSummary, ChatEvent, Library, PendingCard, ProjectEntry, SceneCard, Settings, Setup,
-  StageEntry, Tools, AppSettings, Reference, Job,
+  StageEntry, Tools, AppSettings, Reference, Job, Peaks, Timeline, DraftScene, SceneDraft,
 } from "./types";
 
 const now = Date.now() / 1000;
@@ -86,6 +86,71 @@ let entries: ProjectEntry[] = [
   { id: "angkor-60s", busy: null, has_session: true, pending: 1, has_files: true },
   { id: "launch-explainer", busy: null, has_session: true, pending: 0, has_files: true },
 ];
+
+/** Like desktop/timeline.py: the video's own times when there is one, else the plan. */
+function timelineOf(b: Board, render: string | null): Timeline {
+  const scenes = b.storyboard?.scenes ?? [];
+  const planned = b.storyboard?.total_duration_seconds ?? null;
+  const path = render || b.media.renders[0]?.path || null;
+  // the sample "angkor" video came out longer than its plan, so that state can be seen too
+  const length = path ? (planned ?? 0) + (b.project_id === "angkor-60s" ? 12 : 0) : null;
+  return {
+    title: b.title, render: path ? { path, duration: length, v: 1 } : null, renders: b.media.renders.map((r) => r.path),
+    duration: length ?? planned ?? 0, source: scenes.length ? "plan" : null, matches: length != null && length === planned, planned,
+    scenes: scenes.map((s) => ({
+      id: s.id, start: s.start_seconds ?? 0, end: s.end_seconds ?? 0, title: s.description || s.id, description: s.description,
+      narration: s.narration, framing: s.framing ?? null, movement: s.movement ?? null, visual: s.visual?.path ?? null, words: s.narration,
+    })),
+    captions: scenes.length ? [{ path: path ? "renders/subtitles_en.srt" : null, name: path ? "subtitles_en.srt" : "From the script",
+      items: scenes.filter((s) => s.narration).map((s) => ({ start: (s.start_seconds ?? 0) + 0.4, end: (s.end_seconds ?? 0) - 0.4, text: s.narration as string })) }] : [],
+    voice: scenes.flatMap((s) => s.audio.map((a) => ({ path: a.path, start: (s.start_seconds ?? 0) + 0.4, end: (s.end_seconds ?? 0) - 0.8, v: 1 }))),
+    music: b.media.music[0] ? [{ path: b.media.music[0].path, start: 0, end: length ?? planned ?? 0, v: 1 }] : [],
+  };
+}
+/** Like desktop/scene_draft.py, shorter. */
+const drafts: Record<string, { render: string | null; scenes: DraftScene[] }> = {};
+function draftOf(p: string, render: string | null): SceneDraft | null {
+  const d = drafts[p];
+  if (!d) return null;
+  const t = timelineOf(boards[p], render);
+  let last = -1;
+  const moved: number[] = [];
+  const lines: string[] = [];
+  let problem: string | null = null;
+  for (const s of d.scenes) {
+    if (s.from == null) {
+      lines.push(`New scene: ${s.note || "you choose the picture."}`);
+      if (!s.note && !s.words) problem = "New scene 1 is empty. Say what it shows, or remove it.";
+      continue;
+    }
+    const name = `Scene ${s.from + 1} “${t.scenes[s.from].title}”`;
+    if (s.removed) {
+      lines.push(`${name}: remove it.`);
+      continue;
+    }
+    if (s.from < last) {
+      moved.push(s.from);
+      lines.push(`${name}: move it.`);
+    }
+    last = Math.max(last, s.from);
+    if (s.words != null) lines.push(`${name}: change the words to “${s.words}”`);
+    if (s.seconds != null) lines.push(`${name}: make it about ${s.seconds} s long.`);
+    if (s.note) lines.push(`${name}: ${s.note}`);
+  }
+  if (!lines.length) return null;
+  const message = `Please make these changes to the video:\n\n${lines.map((l) => `- ${l}`).join("\n")}`;
+  return { render: d.render, state: "here", scenes: structuredClone(d.scenes), moved, count: lines.length, message, problem, saved: Date.now() / 1000, rev: String(message.length) };
+}
+function samplePeaks(path: string): Peaks {
+  const music = path.includes("music");
+  let h = 7;
+  for (const c of path) h = (h * 31 + c.charCodeAt(0)) % 9973;
+  return { duration: 60, per_second: 20, peaks: Array.from({ length: 1200 }, (_, i) => {
+    h = (h * 1103 + 12345) % 9973;
+    const swell = music ? 45 + 20 * Math.sin(i / 40) : 70 * Math.abs(Math.sin(i / 9) * Math.sin(i / 31));
+    return Math.round(Math.max(2, Math.min(96, swell + (h / 9973) * 18)));
+  }) };
+}
 
 let n = 0;
 const forgotten = new Set<string>();
@@ -274,6 +339,11 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
       if (c === "events") return (events[p] || []).filter((e) => e.n > Number(url.searchParams.get("after") || 0));
       if (c === "pending") return structuredClone(pending[p] || []);
       if (c === "approvals") return { rules: forgotten.has(p) ? [] : p === "coffee-ad" ? [{ kind: "tool", value: "baze_tts" }] : [] };
+      if (c === "timeline" || c === "peaks") {
+        if (!boards[p]) throw fail(404, `unknown project: ${p}`);
+        return c === "peaks" ? samplePeaks(url.searchParams.get("path") || "") : timelineOf(boards[p], url.searchParams.get("render"));
+      }
+      if (c === "scene-draft") return { draft: draftOf(p, url.searchParams.get("render")) };
       if (c === "board") {
         if (!boards[p]) throw fail(404, `unknown project: ${p}`);
         return structuredClone(boards[p]);
@@ -286,6 +356,16 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (a === "tools") return structuredClone(tools);
     if (a === "jobs" && jobs[b]) return jobState(b);
     if (a === "jobs") throw fail(404, "no such job");
+  }
+  if (a === "projects" && c === "scene-draft" && method !== "GET") {
+    if (method === "PUT") {
+      drafts[b] = { render: body.render, scenes: body.scenes };
+      return { draft: draftOf(b, body.render) };
+    }
+    const sent = method === "POST" ? draftOf(b, drafts[b]?.render ?? null) : null;
+    if (method === "POST") await mockFetch("POST", `/api/projects/${b}/send`, { text: sent?.message });
+    delete drafts[b];
+    return { ok: true };
   }
   if (method === "POST") {
     if (a === "window" && b === "attention") return { ok: false };

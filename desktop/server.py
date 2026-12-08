@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 from desktop import REPO_ROOT, STATE_DIR, appsettings
 from desktop.runner import PROJECT_ID, Limits, ProjectSession, Worker, auth_status
-from desktop import attachments, library
+from desktop import attachments, library, scene_draft, timeline
 from desktop.board_routes import add_board_routes
 from desktop.settings_routes import add_settings_routes
 from desktop.update_routes import add_update_routes
@@ -141,6 +141,7 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
         return await call_next(request)
 
     registry = Registry(state_root, worker)
+    draft_lock = threading.Lock()
     app.state.worker = worker
     add_settings_routes(app, worker, state_root, use)
     hub = add_board_routes(app, state_root)
@@ -270,6 +271,60 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
         except attachments.AttachmentError as exc:
             raise HTTPException(404, str(exc)) from exc
         return {"ok": True}
+
+    # Scene changes from the Timeline tab: kept as a draft, then sent as one message (desktop/scene_draft.py)
+    def scenes_of(project: str, render: str | None) -> dict[str, Any]:
+        folder = project_dir(project)
+        if not folder.is_dir():
+            raise HTTPException(404, f"unknown project: {project}")
+        return timeline.build(folder, render)
+
+    @app.get("/api/projects/{project}/scene-draft")
+    def get_scene_draft(project: str, render: str | None = None) -> dict[str, Any]:
+        shown = scenes_of(project, render)
+        return {"draft": scene_draft.view(shown, scene_draft.load(registry.get(project).dir))}
+
+    @app.put("/api/projects/{project}/scene-draft")
+    def put_scene_draft(project: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        render = body.get("render")
+        shown = scenes_of(project, render if isinstance(render, str) else None)
+        if (shown["render"] or {}).get("path") != render:
+            raise HTTPException(409, "The video is different now: the agent changed it. Look at the new one first.")
+        with draft_lock:
+            try:
+                draft = scene_draft.save(registry.get(project).dir, shown, body.get("ids"), body.get("scenes"))
+            except scene_draft.DraftError as exc:
+                raise HTTPException(409, str(exc)) from exc
+        return {"draft": scene_draft.view(shown, draft)}
+
+    @app.delete("/api/projects/{project}/scene-draft")
+    def delete_scene_draft(project: str) -> dict[str, Any]:
+        scene_draft.clear(registry.get(project).dir)
+        return {"ok": True}
+
+    @app.post("/api/projects/{project}/scene-draft/send")
+    def send_scene_draft(project: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """Send the draft as the person read it: ``rev`` is the version the page showed them."""
+        session = registry.get(project)
+        with draft_lock:  # a second click finds no draft
+            saved = scene_draft.load(session.dir)
+            if saved is None:
+                raise HTTPException(409, "There are no changes to send.")
+            shown = scenes_of(project, saved["render"])
+            draft = scene_draft.view(shown, saved)
+            if draft is None or draft["state"] != "here" or draft["rev"] != body.get("rev"):
+                raise HTTPException(409, "The video or your changes are different now. Look at them again before you send.")
+            if draft["problem"]:
+                raise HTTPException(409, draft["problem"])
+            auth = auth_status(worker.claude)
+            if auth["loggedIn"] is False:
+                raise HTTPException(409, auth["message"])
+            try:
+                turn = worker.submit(session, draft["message"], scene_draft.context(shown, saved))
+            except (RuntimeError, ValueError) as exc:
+                raise HTTPException(409, str(exc)) from exc
+            scene_draft.clear(session.dir)
+        return {"ok": True, "turn": turn.id}
 
     @app.post("/api/projects/{project}/stop")
     def stop(project: str) -> dict[str, Any]:

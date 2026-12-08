@@ -7,6 +7,10 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 // ---------------------------------------------------------------- Icon
 const PATHS: Record<string, string> = {
   plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  expand: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  prev: "M18 6l-9 6 9 6zM6 5v14",
+  skip: "M6 6l9 6-9 6zM18 5v14",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4.3-4.3",
   send: "M12 19V5M6 11l6-6 6 6",
   stop: "M7 7h10v10H7z",

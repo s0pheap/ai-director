@@ -24,7 +24,8 @@ WEB = Path(__file__).resolve().parents[1]
 DIST = WEB.parent / "ui" / "dist"
 OUT = WEB / "shots"
 ROUTES = ["#/", "#/look", "#/library", "#/p/coffee-ad/studio", "#/p/coffee-ad/storyboard", "#/p/coffee-ad/script",
-          "#/p/coffee-ad/media", "#/p/angkor-60s/studio", "#/p/brand-new/studio", "#/setup", "&firstrun#/setup", "#/settings"]
+          "#/p/coffee-ad/media", "#/p/coffee-ad/timeline", "#/p/angkor-60s/timeline",
+          "#/p/angkor-60s/studio", "#/p/brand-new/studio", "#/setup", "&firstrun#/setup", "#/settings"]
 SIZES = {"wide": (1440, 900), "narrow": (760, 900), "phone": (400, 860)}
 
 

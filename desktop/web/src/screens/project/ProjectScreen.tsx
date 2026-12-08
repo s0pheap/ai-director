@@ -11,6 +11,7 @@ import { Button, Modal, Pill, Spinner, Tabs, label, useToast } from "../../ui";
 import { StudioTab } from "./studio/StudioTab";
 import { NeedsPanel } from "./needs/NeedsPanel";
 import { StoryboardTab } from "./board/StoryboardTab";
+import { TimelineTab } from "./timeline/TimelineTab";
 import { ScriptTab } from "./board/ScriptTab";
 import { MediaTab } from "./board/MediaTab";
 
@@ -60,6 +61,7 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
   const tabs: { id: ProjectTab; label: string; badge?: number }[] = [
     { id: "studio", label: "Studio" },
     { id: "storyboard", label: "Storyboard" },
+    { id: "timeline", label: "Timeline" },
     { id: "script", label: "Script" },
     { id: "media", label: "Media" },
   ];
@@ -94,6 +96,7 @@ export function ProjectScreen({ project, tab }: { project: string; tab: ProjectT
           {!loaded && tab !== "studio" && <div className="empty"><Spinner /></div>}
           {tab === "studio" && <StudioTab {...props} />}
           {loaded && tab === "storyboard" && <StoryboardTab {...props} />}
+          {loaded && tab === "timeline" && <TimelineTab key={project} {...props} />}
           {loaded && tab === "script" && <ScriptTab {...props} />}
           {loaded && tab === "media" && <MediaTab {...props} />}
         </div>

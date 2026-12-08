@@ -335,8 +335,8 @@ def _sse(payload: dict) -> str:
     return f"data: {json.dumps(payload)}\n\n"
 
 
-def _thumbnail_for(source: Path, width: int) -> Optional[Path]:
-    """Downscale an image (or extract a video poster frame) to a cached JPEG."""
+def _thumbnail_for(source: Path, width: int, at: float = 1.5) -> Optional[Path]:
+    """Downscale an image (or extract a video frame, ``at`` seconds in) to a cached JPEG."""
     suffix = source.suffix.lower()
     is_image = suffix in {".png", ".jpg", ".jpeg", ".webp", ".gif"}
     is_video = suffix in {".mp4", ".webm", ".mov"}
@@ -346,7 +346,7 @@ def _thumbnail_for(source: Path, width: int) -> Optional[Path]:
         import hashlib
         stat = source.stat()
         key = hashlib.sha1(
-            f"{source}|{stat.st_mtime_ns}|{stat.st_size}|{width}".encode()
+            f"{source}|{stat.st_mtime_ns}|{stat.st_size}|{width}{f'|{at:.2f}' if at != 1.5 else ''}".encode()
         ).hexdigest()[:20]
         cached = THUMB_CACHE_DIR / f"{key}.jpg"
         if cached.is_file():
@@ -359,7 +359,7 @@ def _thumbnail_for(source: Path, width: int) -> Optional[Path]:
         if is_video:
             import subprocess
             result = subprocess.run(
-                ["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.5",
+                ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{at:.2f}",
                  "-i", str(source), "-frames:v", "1",
                  "-vf", f"scale={width}:-2", str(tmp)],
                 capture_output=True, timeout=30,

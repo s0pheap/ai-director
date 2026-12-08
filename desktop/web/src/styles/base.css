@@ -33,6 +33,8 @@ img, video { display: block; max-width: 100%; }
 .side-nav:hover { background: var(--raise); }
 .side-nav.on { background: var(--raise); color: var(--ink); font-weight: 500; }
 .side-head { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; padding: 18px 10px 6px; }
+.side-find { flex: none; padding: 5px 10px; margin: 0 0 4px; font-size: var(--fs-sm); }
+.side-none { padding: 7px 10px; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .side-proj { display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: var(--r); }
 .side-proj:hover { background: var(--raise); }
 .side-proj.on { background: var(--raise); }

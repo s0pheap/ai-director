@@ -235,6 +235,70 @@ export interface Board {
   poster: string | null;
 }
 
+// ---------------------------------------------------------------- timeline (GET /api/projects/{id}/timeline)
+export interface TimelineScene {
+  id: string;
+  start: number;
+  end: number;
+  title: string;
+  description: string | null;
+  narration: string | null;
+  framing: string | null;
+  movement: string | null;
+  visual: string | null; // the scene's own picture or clip
+  words: string | null; // what is said: the captions during the scene, else its narration
+}
+export interface CaptionTrack {
+  path: string | null; // null: made from the script's times
+  name: string;
+  items: { start: number; end: number; text: string }[];
+}
+export interface SoundClip {
+  path: string;
+  start: number;
+  end: number;
+  v: number; // changes when the file does
+}
+export interface Timeline {
+  title: string;
+  render: { path: string; duration: number | null; v: number } | null; // the video the timeline describes
+  renders: string[];
+  duration: number; // seconds shown: the video, or the plan when that runs longer
+  source: "edit" | "plan" | null; // where the scene times come from
+  matches: boolean; // the scene times add up to the video's length
+  planned: number | null; // the scene plan's length
+  scenes: TimelineScene[];
+  captions: CaptionTrack[];
+  voice: SoundClip[];
+  music: SoundClip[];
+}
+/** One entry of a scene draft: a scene of the timeline (`from`: its place there) or a new one, and only what is different. */
+export interface DraftScene {
+  from: number | null;
+  words?: string;
+  seconds?: number;
+  note?: string;
+  removed?: boolean;
+}
+/** GET /api/projects/{id}/scene-draft: changes made in the Timeline tab and not sent yet. */
+export interface SceneDraft {
+  render: string | null; // the video they were made on
+  state: "here" | "other" | "stale"; // for the video asked for / for another one / the scenes are different by now
+  scenes: DraftScene[]; // every scene, in the new order
+  moved: number[]; // `from` of the scenes that changed place
+  count: number; // changes
+  message: string; // exactly what the agent gets
+  problem: string | null; // why it can't be sent yet
+  saved: number;
+  rev: string; // names this version when sending
+}
+/** GET /api/projects/{id}/peaks: a file's waveform. No sound = an empty list. */
+export interface Peaks {
+  duration: number | null;
+  per_second: number;
+  peaks: number[]; // 0-100
+}
+
 // ---------------------------------------------------------------- style library (GET /api/library)
 export type LookKind = "lemo" | "openmontage" | "youtube" | "reference" | "agent";
 

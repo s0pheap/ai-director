@@ -6,7 +6,7 @@
 
 import type {
   Attachment, Board, BoardSummary, CardAnswer, ChatEvent, KeyCheck, Library, LookKind, PendingCard, ProjectEntry,
-  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult, Job } from "./types";
+  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult, Job, Peaks, Timeline, DraftScene, SceneDraft } from "./types";
 import { mockFetch } from "./mock";
 
 export const MOCK = typeof location !== "undefined" && new URLSearchParams(location.search).has("mock");
@@ -42,6 +42,17 @@ export const urls = {
   media: (project: string, path: string) => (MOCK ? mockMedia(path) : `/media/${enc(project)}/${path.split("/").map(enc).join("/")}`),
   thumb: (project: string, path: string, w = 640) =>
     MOCK ? mockMedia(path) : `/thumb/${enc(project)}/${path.split("/").map(enc).join("/")}?w=${w}`,
+  /** The same URL with the file's version, so a file made again is not shown from the browser's cache. */
+  version: (url: string, v: number) => (url.startsWith("data:") ? url : `${url}${url.includes("?") ? "&" : "?"}v=${v}`),
+  /** The picture a video shows at `t` seconds. */
+  frame: (project: string, path: string, t: number, w = 320) =>
+    MOCK ? mockMedia(`${path}@${t.toFixed(1)}`) : `/thumb/${enc(project)}/${path.split("/").map(enc).join("/")}?w=${w}&t=${t.toFixed(2)}`,
+  /** A file to save: the captions or the script of one video. */
+  exportFile: (project: string, name: "captions.srt" | "script.md", render?: string | null, path?: string | null) => {
+    if (MOCK) return "data:text/plain,(Sample file)";
+    const q = new URLSearchParams({ ...(render ? { render } : {}), ...(path ? { path } : {}) }).toString();
+    return `/api/projects/${enc(project)}/export/${name}${q ? `?${q}` : ""}`;
+  },
   lemoPoster: (slug: string) => (MOCK ? mockMedia(`lemo/${slug}.jpg`) : `/api/library/lemo/${enc(slug)}/poster`),
   lemoFilm: (slug: string) => `/api/library/lemo/${enc(slug)}/film`,
   lemoSubtitles: (slug: string) => `/api/library/lemo/${enc(slug)}/subtitles`,
@@ -69,6 +80,18 @@ export const api = {
   events: (p: string, after = 0) => get<ChatEvent[]>(`/api/projects/${enc(p)}/events?after=${after}`),
   pending: (p: string) => get<PendingCard[]>(`/api/projects/${enc(p)}/pending`),
   board: (p: string) => get<Board>(`/api/projects/${enc(p)}/board`),
+  /** Scenes, captions, voice and music placed in time, for one of the project's videos (default: the newest). */
+  timeline: (p: string, render?: string | null) =>
+    get<Timeline>(`/api/projects/${enc(p)}/timeline${render ? `?render=${enc(render)}` : ""}`),
+  peaks: (p: string, path: string) => get<Peaks>(`/api/projects/${enc(p)}/peaks?path=${enc(path)}`),
+  /** Scene changes not sent yet (Timeline tab). `ids` are the scenes the list was made from. */
+  sceneDraft: (p: string, render: string | null) =>
+    get<{ draft: SceneDraft | null }>(`/api/projects/${enc(p)}/scene-draft${render ? `?render=${enc(render)}` : ""}`),
+  saveSceneDraft: (p: string, render: string | null, ids: string[], scenes: DraftScene[]) =>
+    call<{ draft: SceneDraft | null }>("PUT", `/api/projects/${enc(p)}/scene-draft`, { render, ids, scenes }),
+  clearSceneDraft: (p: string) => call<{ ok: true }>("DELETE", `/api/projects/${enc(p)}/scene-draft`),
+  /** Start a turn with the draft's message. Refused when it is not the version `rev` any more, or the agent is busy. */
+  sendSceneDraft: (p: string, rev: string) => post<{ ok: true; turn: string }>(`/api/projects/${enc(p)}/scene-draft/send`, { rev }),
   /** Start a turn. `look` only on the first message of a production (from Pick a look). */
   send: (p: string, text: string, look?: { kind: LookKind; id?: string; name?: string }, attachments?: string[]) =>
     post<{ ok: true; turn: string }>(`/api/projects/${enc(p)}/send`, {

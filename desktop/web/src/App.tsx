@@ -41,6 +41,8 @@ export function App() {
   );
 }
 
+const SEARCH_FROM = 5; // a shorter list needs no search box
+
 function Sidebar({ open }: { open: boolean }) {
   const { route, go, projects, status, setup } = useApp();
   const waiting = projects.reduce((n, p) => n + p.pending, 0);
@@ -51,6 +53,9 @@ function Sidebar({ open }: { open: boolean }) {
     { id: "setup", label: "Setup", icon: "setup", badge: setupOpen },
     { id: "settings", label: "Settings", icon: "settings" },
   ];
+  const [find, setFind] = useState("");
+  const words = projects.length >= SEARCH_FROM ? find.trim().toLowerCase() : "";
+  const shown = words ? projects.filter((p) => `${p.title} ${p.id}`.toLowerCase().includes(words)) : projects;
   const auth = status?.auth;
   const behind = useUpdateCount();
   return (
@@ -62,8 +67,13 @@ function Sidebar({ open }: { open: boolean }) {
         </button>
       ))}
       <div className="side-head"><span>Projects</span>{waiting > 0 && <span>{waiting} waiting</span>}</div>
+      {projects.length >= SEARCH_FROM && (
+        <input type="search" className="input side-find" placeholder="Find a project" aria-label="Find a project" value={find}
+          onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setFind("")} />
+      )}
       {projects.length === 0 && <div className="side-proj s muted" style={{ fontSize: 12 }}>No projects yet.</div>}
-      {projects.map((p) => <ProjectRow key={p.id} p={p} on={route.view === "project" && route.project === p.id} onClick={() => go({ view: "project", project: p.id, tab: "studio" })} />)}
+      {projects.length > 0 && shown.length === 0 && <div className="side-none">No project has “{find.trim()}” in its name.</div>}
+      {shown.map((p) => <ProjectRow key={p.id} p={p} on={route.view === "project" && route.project === p.id} onClick={() => go({ view: "project", project: p.id, tab: "studio" })} />)}
       {behind > 0 && (
         <button className="side-update" onClick={() => (location.hash = "#/settings/updates")}>
           <Icon name="download" size={14} />Update available<span className="muted">{behind} new</span>

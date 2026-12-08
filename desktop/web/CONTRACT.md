@@ -11,6 +11,7 @@ builds it, the server falls back to `desktop/ui/index.html` when it is missing).
 |---------|-----------------------------------------------------------|---------|
 | studio  | `src/screens/project/studio/`, `src/screens/project/needs/` | Studio tab (chat, tool rows, composer, stop), Needs-you column (question / permission / checkpoint cards) |
 | board   | `src/screens/project/board/`                              | Storyboard, Script, Media tabs |
+| timeline | `src/screens/project/timeline/`                         | Timeline tab: player, scenes, captions, voice and music in time; scene changes as a draft for the agent |
 | look    | `src/screens/home/`, `src/screens/look/`                  | Home (prompt + recent projects), Pick a look (`mode="pick"`), Style library (`mode="browse"`) |
 | setup   | `src/screens/setup/`, `src/screens/settings/`             | Setup checklist, Settings (keys, app limits, tools, theme) |
 
@@ -28,7 +29,7 @@ Keep each placeholder's exported component name and props exactly.
 - **Look:** use the components in `src/ui` (Button, IconButton, Icon, Pill, Badge, Dot, Frame, Tabs,
   Segmented, Field, Modal, Progress, Spinner, Empty, useToast, and the formatters). Put your CSS in one
   file next to your screen (e.g. `studio.css`, imported by your component). Every class you add starts
-  with your prefix: `studio-`, `needs-`, `board-`, `home-`, `look-`, `setup-`, `settings-`.
+  with your prefix: `studio-`, `needs-`, `board-`, `tl-` (timeline), `home-`, `look-`, `setup-`, `settings-`.
   Use only the variables in `src/styles/tokens.css` (no raw colours, fonts or font sizes), and
   `var(--pad)` for screen side padding.
 - **Design:** match `design/mockup.html` (open it in a browser; it is clickable). Dark, calm,
@@ -55,6 +56,10 @@ Keep each placeholder's exported component name and props exactly.
   decisions, artifact thumbnails (`urls.thumb`), Approve / Ask for changes (note).
 - **Board tabs:** everything from `board` (`storyboard.scenes` with `visual`, `takes`, `generating`,
   `audio`; `artifacts.script`; `media.renders`). Media from `urls.media` / `urls.thumb`.
+- **Timeline:** `api.timeline(p, render?)` and `api.peaks(p, path)` (desktop/timeline.py). `matches: false` with a
+  render means the scene times are only the plan's: say so, never stretch them to fit. Scene changes never touch
+  the production's files: `api.saveSceneDraft` keeps them (desktop/scene_draft.py), the server writes the message,
+  and `api.sendSceneDraft(p, rev)` sends exactly the version the person read.
 - **Home:** prompt box + chips (`Draft.pipeline`, `Draft.format`); Send stores the draft with
   `setDraft({ text, pipeline, format, project: slugFor(text, projects.map(p => p.id)) })` and goes to
   `{ view: "look" }`. Below: recent projects from `useApp().projects` (poster via `urls.thumb`).

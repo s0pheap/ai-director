@@ -7,7 +7,11 @@ server are not used.
     GET  /api/board                          every project, summarised (poster, stage, live)
     GET  /api/projects/{id}/board            one project's full board
     GET  /media/{id}/{path}                  a project file (video seeking works: range requests)
-    GET  /thumb/{id}/{path}?w=               a cached JPEG thumbnail (images and video poster frames)
+    GET  /thumb/{id}/{path}?w=&t=            a cached JPEG thumbnail (images; a video's frame at t seconds)
+    GET  /api/projects/{id}/timeline?render= scenes, captions, voice and music placed in time (desktop/timeline.py)
+    GET  /api/projects/{id}/peaks?path=      a sound or video file's waveform
+    GET  /api/projects/{id}/export/captions.srt?path=&render=   a caption track as a file to save
+    GET  /api/projects/{id}/export/script.md?render=            the scenes, times and words as a file to save
     GET  /api/stream                         Server-Sent Events: {"type": "files"|"chat"|"cards", "project"}
 
     GET  /api/library                        Lemo-Opuscar styles, OpenMontage playbooks, channel videos, references
@@ -32,11 +36,12 @@ import threading
 from contextlib import suppress
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from desktop import REPO_ROOT, library
+from desktop import REPO_ROOT, library, timeline
 
 PROJECTS_DIR = REPO_ROOT / "projects"
 HEARTBEAT_S = 15
@@ -154,14 +159,40 @@ def add_board_routes(app: FastAPI, state_root: Path, projects_dir: Path = PROJEC
         return FileResponse(project_file(project, file_path))
 
     @app.get("/thumb/{project}/{file_path:path}")
-    async def thumb(project: str, file_path: str, w: int = 640) -> FileResponse:
+    async def thumb(project: str, file_path: str, w: int = 640, t: float = Query(1.5, ge=0, le=86400)) -> FileResponse:
         target = project_file(project, file_path)
-        cached = await asyncio.to_thread(_thumbnail_for, target, min((320, 640, 960), key=lambda x: abs(x - w)))
+        cached = await asyncio.to_thread(_thumbnail_for, target, min((320, 640, 960), key=lambda x: abs(x - w)), t)
         if cached is None:
             if target.suffix.lower() in {".mp4", ".webm", ".mov", ".mkv"}:
                 raise HTTPException(404, "no poster frame")
             return FileResponse(target)
         return FileResponse(cached, media_type="image/jpeg")
+
+    # ------------------------------------------------------------------ timeline
+    @app.get("/api/projects/{project}/timeline")
+    def get_timeline(project: str, render: str | None = None) -> dict[str, Any]:
+        return timeline.build(_safe_project_dir(project), render)
+
+    @app.get("/api/projects/{project}/peaks")
+    def get_peaks(project: str, path: str) -> dict[str, Any]:
+        target = project_file(project, path)
+        if target.suffix.lower() not in timeline.AUDIO_EXT | timeline.VIDEO_EXT:
+            raise HTTPException(400, "not a sound or video file")
+        try:
+            return timeline.peaks(target)
+        except (OSError, RuntimeError) as exc:
+            raise HTTPException(503, f"could not read the sound: {exc}") from exc
+
+    @app.get("/api/projects/{project}/export/{name}")
+    def export(project: str, name: str, path: str | None = None, render: str | None = None) -> Response:
+        if name not in ("captions.srt", "script.md"):
+            raise HTTPException(404, "no such export")
+        data = timeline.build(_safe_project_dir(project), render)
+        text = timeline.captions_srt(data, path) if name == "captions.srt" else timeline.script_md(data)
+        if text is None:
+            raise HTTPException(404, "nothing to export yet")
+        return Response(text.encode("utf-8"), media_type="application/octet-stream",
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(f'{project}-{name}')}"})
 
     # ------------------------------------------------------------------ live updates
     @app.get("/api/stream")
