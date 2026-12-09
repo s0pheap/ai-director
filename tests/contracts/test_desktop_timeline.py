@@ -182,7 +182,8 @@ def test_voice_from_saved_starts_or_from_matching_captions(project):
     assert spans(project.build()["voice"]) == [(0.2, 1.2), (3, 4.5)]
 
 
-def test_music_only_when_it_covers_the_video(project):
+def test_music_only_when_it_covers_the_video(project, monkeypatch):
+    monkeypatch.setattr("desktop.sound.in_film", lambda film, sound: True)  # tests/contracts/test_desktop_sound.py listens for real
     write_wav(project.dir / "assets" / "music" / "short.wav", 2)
     write_wav(project.dir / "assets" / "music" / "bed.wav", 7)
     project.artifact("asset_manifest", {"assets": [

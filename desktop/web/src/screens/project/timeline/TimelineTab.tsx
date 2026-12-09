@@ -1,6 +1,7 @@
 // Timeline: the finished video with its scenes, captions, voice and music under it, in time.
 // A click jumps to that moment. Before the first render it shows the plan and its pictures.
 // "Edit scenes" swaps the tracks for a list of scenes to change; the agent makes the changes (SceneEditor.tsx).
+// "Volume" balances the voice, the music and the rest; that is done here, without the agent (VolumePanel.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, urls } from "../../../api/client";
 import type { Timeline, TimelineScene } from "../../../api/types";
@@ -10,6 +11,7 @@ import { fileName, secs } from "../board/common";
 import type { TabProps } from "../ProjectScreen";
 import { DraftBar, SceneForm, SceneStrip, SendDialog } from "./SceneEditor";
 import { Tracks } from "./Tracks";
+import { VolumePanel } from "./VolumePanel";
 import { useSceneDraft } from "./useSceneDraft";
 import type { Item } from "./useSceneDraft";
 import "./timeline.css";
@@ -29,7 +31,7 @@ function sceneAt(scenes: TimelineScene[], t: number): number {
   return at;
 }
 
-export function TimelineTab({ project, board }: TabProps) {
+export function TimelineTab({ project, board, reloadBoard }: TabProps) {
   const [render, setRender] = useState<string | null>(null); // null = the newest
   const [data, setData] = useState<Timeline | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function TimelineTab({ project, board }: TabProps) {
   const [wantEdit, setEditing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [volume, setVolume] = useState(false);
   const editing = wantEdit && !!data?.scenes.length && (!draft || draft.state === "here"); // not on scenes the changes aren't for
 
   // The board reloads on every file change; keep the same object when the timeline did not change.
@@ -111,7 +114,8 @@ export function TimelineTab({ project, board }: TabProps) {
     const el = e.target as HTMLElement | null;
     if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || !el?.closest) return;
     if (el !== document.body && !el.closest(".tl, .proj-tabs")) return;
-    if (el.closest("input, textarea, select, a") || document.querySelector(".modal-back")) return;
+    const slider = el instanceof HTMLInputElement && el.type === "range"; // it uses the arrows, not Space
+    if ((el.closest("input, textarea, select, a") && !(slider && e.key === " ")) || document.querySelector(".modal-back")) return;
     if (e.key === " ") {
       e.preventDefault(); // also keeps a focused button from being pressed; Enter still presses it
       if (!e.repeat) toggle();
@@ -138,7 +142,19 @@ export function TimelineTab({ project, board }: TabProps) {
   }, [editing, items, selected, at]);
   const edit = () => {
     setSelected(null);
+    setVolume(false);
     setEditing(true);
+  };
+  const louder = () => {
+    setEditing(false);
+    setVolume(!volume);
+  };
+  const savedSound = (path: string) => {
+    setVolume(false);
+    toast(`Saved as ${fileName(path)}.`);
+    reloadBoard();
+    if (render) setRender(null); // it is the newest now
+    else load();
   };
   const askSend = () => {
     // null: the last change was just undone, so there is nothing to send
@@ -201,7 +217,10 @@ export function TimelineTab({ project, board }: TabProps) {
             <Still project={project} scene={scene} note={src ? "This video can't be played here." : "No video yet: this is the plan."} />
           )}
         </div>
-        {editing
+        {volume && src ? (
+          <VolumePanel key={src} project={project} render={data.render!.path} video={video} playable={!unplayable}
+            onSaved={savedSound} onClose={() => setVolume(false)} />
+        ) : editing
           ? <SceneForm data={data} items={items} selected={selected} onSelect={pick} onChange={change} />
           : <SceneInfo scene={scene} index={at} count={scenes.length} said={said} />}
       </div>
@@ -230,6 +249,10 @@ export function TimelineTab({ project, board }: TabProps) {
             ? <Button size="sm" icon="check" onClick={() => setEditing(false)}>Done editing</Button>
             : <Button size="sm" icon="film" disabled={!!draft && draft.state !== "here"} onClick={edit}
                 title="Change the words, length or order of the scenes, then send it to the agent">Edit scenes</Button>)}
+          {src && (
+            <Button size="sm" icon="volume" aria-expanded={volume} onClick={louder}
+              title="Make the voice or the music louder or quieter, without the agent">Volume</Button>
+          )}
           {captions && (
             <a className="btn sm" download href={urls.exportFile(project, "captions.srt", data.render?.path, captions.path)}
               title="Save the captions as an .srt file">

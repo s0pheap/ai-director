@@ -107,6 +107,8 @@ function timelineOf(b: Board, render: string | null): Timeline {
     music: b.media.music[0] ? [{ path: b.media.music[0].path, start: 0, end: length ?? planned ?? 0, v: 1 }] : [],
   };
 }
+/** Videos saved with other volumes. */
+const mixes: Record<string, { from: string; levels: Record<string, number> }> = {};
 /** Like desktop/scene_draft.py, shorter. */
 const drafts: Record<string, { render: string | null; scenes: DraftScene[] }> = {};
 function draftOf(p: string, render: string | null): SceneDraft | null {
@@ -366,6 +368,20 @@ export async function mockFetch(method: string, path: string, body?: any, raw?: 
     if (method === "POST") await mockFetch("POST", `/api/projects/${b}/send`, { text: sent?.message });
     delete drafts[b];
     return { ok: true };
+  }
+  if (a === "projects" && c === "sound" && method === "POST") {
+    const board = boards[b];
+    const { from, levels } = mixes[body.render] ?? { from: body.render, levels: {} };
+    if (d === "save") {
+      const path = from.replace(/(\.\w+)$/, `_sound${Object.keys(mixes).length + 1}$1`);
+      mixes[path] = { from, levels: body.levels };
+      const original = board.media.renders.find((r) => r.path === from) ?? board.media.renders[0];
+      board.media.renders = [{ ...original, path }, ...board.media.renders];
+      return { path };
+    }
+    const one = b === "angkor-60s"; // a sample of a video whose sounds can't be told apart
+    return { key: "sample", from, levels, layers: one ? [] : ["voice", "music", "other"], audible: one ? [] : ["voice", "music", "other"],
+      table: one ? [] : [[0.8, 0, 0], [0, 0.15, 0], [0, 0, 0.05]], scale: 0.5, min: -12, max: 6 };
   }
   if (method === "POST") {
     if (a === "window" && b === "attention") return { ok: false };

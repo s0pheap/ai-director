@@ -320,11 +320,61 @@ def create_app(state_root: Path = STATE_DIR, model: str | None = None,
             if auth["loggedIn"] is False:
                 raise HTTPException(409, auth["message"])
             try:
-                turn = worker.submit(session, draft["message"], scene_draft.context(shown, saved))
+                about = sound_mixer().for_agent(project_dir(project), saved["render"], shown["renders"])
+                turn = worker.submit(session, draft["message"], "\n\n".join(x for x in (scene_draft.context(shown, saved), about) if x))
             except (RuntimeError, ValueError) as exc:
                 raise HTTPException(409, str(exc)) from exc
             scene_draft.clear(session.dir)
         return {"ok": True, "turn": turn.id}
+
+    # How loud the voice, the music and the rest are: made here, without the agent (desktop/sound.py)
+    def sound_mixer():
+        from desktop import sound  # numpy, only when it is needed
+
+        return sound
+
+    def sound_of(project: str, body: dict[str, Any]) -> tuple[str, dict[str, float], dict[str, Any]]:
+        """The video to start from, the levels the shown one has, and the sounds that can be told apart."""
+        sound = sound_mixer()
+        render = body.get("render")
+        shown = scenes_of(project, render if isinstance(render, str) else None)
+        if not shown["render"] or shown["render"]["path"] != render:
+            raise HTTPException(409, "That video is not there any more. Look at the new one first.")
+        source, levels = sound.origin(project_dir(project), render, shown["renders"])
+        if source != render:
+            shown = scenes_of(project, source)
+        try:
+            return source, levels, sound.open_layers(project_dir(project), registry.get(project).dir / "sound", shown)
+        except sound.SoundError as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    @app.post("/api/projects/{project}/sound")
+    def open_sound(project: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        source, levels, info = sound_of(project, body)
+        sound = sound_mixer()
+        return {**info, "from": source, "levels": {n: v for n, v in levels.items() if n in info["audible"]},
+                "scale": sound.SCALE, "min": sound.MIN_DB, "max": sound.MAX_DB}
+
+    @app.get("/api/projects/{project}/sound/{key}.wav")
+    def sound_layers(project: str, key: str) -> FileResponse:
+        path = sound_mixer().layer_file(registry.get(project).dir / "sound", key)
+        if path is None:
+            raise HTTPException(404, "no such sound")
+        return FileResponse(path, media_type="audio/wav")
+
+    @app.post("/api/projects/{project}/sound/save")
+    def save_sound(project: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+        """A new video next to the one it starts from. ``key`` is what the person listened to."""
+        if worker.busy(project):
+            raise HTTPException(409, "The agent is working on this project. Save when it is done.")
+        source, _, info = sound_of(project, body)
+        if info["key"] != body.get("key"):
+            raise HTTPException(409, "The video is different now: the agent changed it. Open the volume again.")
+        sound = sound_mixer()
+        try:
+            return {"path": sound.save(project_dir(project), registry.get(project).dir / "sound", source, info, body.get("levels"))}
+        except sound.SoundError as exc:
+            raise HTTPException(409, str(exc)) from exc
 
     @app.post("/api/projects/{project}/stop")
     def stop(project: str) -> dict[str, Any]:

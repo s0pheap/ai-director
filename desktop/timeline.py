@@ -334,8 +334,12 @@ def _voice(files: _Files, state: dict[str, Any], captions: list[dict[str, Any]])
     return sorted(out, key=lambda c: c["start"])
 
 
-def _full_length(files: _Files, state: dict[str, Any], length: float | None, kind: str) -> list[dict[str, Any]]:
+def _full_length(files: _Files, state: dict[str, Any], length: float | None, kind: str, video: str | None) -> list[dict[str, Any]]:
     """One sound file that runs through the whole video from its start (a voice or music track)."""
+    try:
+        from desktop.sound import in_film
+    except ImportError:  # no numpy: believe the project's files
+        video = None
     edit = _dict(state["artifacts"].get("edit_decisions"))
     refs = []
     if kind == "music":
@@ -348,7 +352,7 @@ def _full_length(files: _Files, state: dict[str, Any], length: float | None, kin
         paths += [a["path"] for a in files.assets if a["exists"] and a["type"] == "music"]
     for path in dict.fromkeys(p for p in paths if p and Path(p).suffix.lower() in AUDIO_EXT):
         real = files.length(path)
-        if real and length and real >= 0.9 * length:
+        if real and length and real >= 0.9 * length and (video is None or in_film(files.dir / video, files.dir / path)):
             return [files.clip(path, 0.0, min(real, length))]
     return []
 
@@ -386,8 +390,8 @@ def build(project_dir: Path, render: str | None = None) -> dict[str, Any]:
         "duration": max([x for x in (length, *(s["end"] for s in scenes["scenes"])) if x], default=0),
         **scenes,
         "captions": captions,
-        "voice": _full_length(files, state, end, "voice") or _voice(files, state, captions),
-        "music": _full_length(files, state, end, "music"),
+        "voice": _full_length(files, state, end, "voice", chosen) or _voice(files, state, captions),
+        "music": _full_length(files, state, end, "music", chosen),
     }
 
 

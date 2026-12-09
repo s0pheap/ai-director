@@ -11,7 +11,7 @@ builds it, the server falls back to `desktop/ui/index.html` when it is missing).
 |---------|-----------------------------------------------------------|---------|
 | studio  | `src/screens/project/studio/`, `src/screens/project/needs/` | Studio tab (chat, tool rows, composer, stop), Needs-you column (question / permission / checkpoint cards) |
 | board   | `src/screens/project/board/`                              | Storyboard, Script, Media tabs |
-| timeline | `src/screens/project/timeline/`                         | Timeline tab: player, scenes, captions, voice and music in time; scene changes as a draft for the agent |
+| timeline | `src/screens/project/timeline/`                         | Timeline tab: player, scenes, captions, voice and music in time; scene changes as a draft for the agent; the volume of voice and music |
 | look    | `src/screens/home/`, `src/screens/look/`                  | Home (prompt + recent projects), Pick a look (`mode="pick"`), Style library (`mode="browse"`) |
 | setup   | `src/screens/setup/`, `src/screens/settings/`             | Setup checklist, Settings (keys, app limits, tools, theme) |
 
@@ -59,7 +59,10 @@ Keep each placeholder's exported component name and props exactly.
 - **Timeline:** `api.timeline(p, render?)` and `api.peaks(p, path)` (desktop/timeline.py). `matches: false` with a
   render means the scene times are only the plan's: say so, never stretch them to fit. Scene changes never touch
   the production's files: `api.saveSceneDraft` keeps them (desktop/scene_draft.py), the server writes the message,
-  and `api.sendSceneDraft(p, rev)` sends exactly the version the person read.
+  and `api.sendSceneDraft(p, rev)` sends exactly the version the person read. Volumes need no agent: `api.openSound`
+  takes the video's sound apart (desktop/sound.py), `urls.soundLayers` plays the layers in place of the video's own
+  sound, and `api.saveSound` writes a new video next to the old one. `gains()` is the same on both sides, so what is
+  saved is what was heard.
 - **Home:** prompt box + chips (`Draft.pipeline`, `Draft.format`); Send stores the draft with
   `setDraft({ text, pipeline, format, project: slugFor(text, projects.map(p => p.id)) })` and goes to
   `{ view: "look" }`. Below: recent projects from `useApp().projects` (poster via `urls.thumb`).

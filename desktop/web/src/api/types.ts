@@ -292,6 +292,19 @@ export interface SceneDraft {
   saved: number;
   rev: string; // names this version when sending
 }
+export type SoundLayer = "voice" | "music" | "other";
+/** POST /api/projects/{id}/sound: a video's sound taken apart. `urls.soundLayers` plays the layers (stereo pairs, in this order). */
+export interface SoundLayers {
+  key: string; // names what was listened to when saving
+  from: string; // the video they come from: the original, also when the one shown was made with other volumes
+  layers: SoundLayer[];
+  audible: SoundLayer[]; // the ones worth a slider; fewer than two: nothing to balance
+  table: number[][]; // what the layers and their overlap add to the loudness (sums to 1)
+  scale: number; // of the layers in the file
+  levels: Partial<Record<SoundLayer, number>>; // dB, what the video shown has now
+  min: number;
+  max: number;
+}
 /** GET /api/projects/{id}/peaks: a file's waveform. No sound = an empty list. */
 export interface Peaks {
   duration: number | null;

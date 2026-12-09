@@ -21,7 +21,7 @@
 .tl-clock { font-variant-numeric: tabular-nums; margin: 0 6px 0 8px; white-space: nowrap; }
 .tl-clock span { color: var(--muted); }
 .tl-pick { width: auto; max-width: 190px; padding: 4px 8px; font-size: var(--fs-sm); }
-.tl-save { margin-left: auto; display: inline-flex; gap: 6px; }
+.tl-save { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .tl-save .btn { text-decoration: none; }
 .tl-warn { margin: 0 var(--pad) 10px; font-size: var(--fs-sm); color: var(--warn); }
 
@@ -98,6 +98,17 @@
 .tl-secs .input[aria-invalid="true"] { border-color: var(--bad); }
 .tl-info .tl-long { color: var(--warn); }
 .tl-message { margin: 12px 0 0; padding: 12px; max-height: 42vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--fs-sm); line-height: 1.55; background: var(--well); border: 1px solid var(--line); border-radius: var(--r); user-select: text; }
+
+/* ---- volume */
+.tl-vol-wait { display: flex; align-items: center; gap: 10px; }
+.tl-vol-wait .spin { flex: none; }
+.tl-vol { display: block; margin-top: 12px; }
+.tl-vol > span { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); }
+.tl-vol output { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-vol input { display: block; width: 100%; margin: 6px 0 0; accent-color: var(--ink); cursor: pointer; }
+.tl-info .tl-vol-ends { display: flex; justify-content: space-between; margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
+.tl-vol-hear { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.tl-vol-go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 
 @media (max-width: 1100px) {
   .tl-top { flex: none; min-height: 0; }

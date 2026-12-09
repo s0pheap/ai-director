@@ -6,7 +6,7 @@
 
 import type {
   Attachment, Board, BoardSummary, CardAnswer, ChatEvent, KeyCheck, Library, LookKind, PendingCard, ProjectEntry,
-  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult, Job, Peaks, Timeline, DraftScene, SceneDraft } from "./types";
+  ProjectState, Reference, Settings, Setup, Status, Tools, AppSettings, UpdateStatus, ImportResult, Job, Peaks, Timeline, DraftScene, SceneDraft, SoundLayer, SoundLayers } from "./types";
 import { mockFetch } from "./mock";
 
 export const MOCK = typeof location !== "undefined" && new URLSearchParams(location.search).has("mock");
@@ -53,6 +53,8 @@ export const urls = {
     const q = new URLSearchParams({ ...(render ? { render } : {}), ...(path ? { path } : {}) }).toString();
     return `/api/projects/${enc(project)}/export/${name}${q ? `?${q}` : ""}`;
   },
+  /** The sound that `api.openSound` took apart: every layer in one file, two channels each. */
+  soundLayers: (project: string, key: string) => (MOCK ? "data:audio/wav;base64,UklGRg==" : `/api/projects/${enc(project)}/sound/${enc(key)}.wav`),
   lemoPoster: (slug: string) => (MOCK ? mockMedia(`lemo/${slug}.jpg`) : `/api/library/lemo/${enc(slug)}/poster`),
   lemoFilm: (slug: string) => `/api/library/lemo/${enc(slug)}/film`,
   lemoSubtitles: (slug: string) => `/api/library/lemo/${enc(slug)}/subtitles`,
@@ -92,6 +94,11 @@ export const api = {
   clearSceneDraft: (p: string) => call<{ ok: true }>("DELETE", `/api/projects/${enc(p)}/scene-draft`),
   /** Start a turn with the draft's message. Refused when it is not the version `rev` any more, or the agent is busy. */
   sendSceneDraft: (p: string, rev: string) => post<{ ok: true; turn: string }>(`/api/projects/${enc(p)}/scene-draft/send`, { rev }),
+  /** Take a video's sound apart, to change how loud the voice, the music and the rest are. Seconds the first time. */
+  openSound: (p: string, render: string) => post<SoundLayers>(`/api/projects/${enc(p)}/sound`, { render }),
+  /** A new video with these volumes next to the old one. No agent; refused while it works on the project. */
+  saveSound: (p: string, render: string, key: string, levels: Partial<Record<SoundLayer, number>>) =>
+    post<{ path: string }>(`/api/projects/${enc(p)}/sound/save`, { render, key, levels }),
   /** Start a turn. `look` only on the first message of a production (from Pick a look). */
   send: (p: string, text: string, look?: { kind: LookKind; id?: string; name?: string }, attachments?: string[]) =>
     post<{ ok: true; turn: string }>(`/api/projects/${enc(p)}/send`, {
