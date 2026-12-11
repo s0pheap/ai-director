@@ -327,7 +327,7 @@ def test_build_command_flags_and_prompt_after_dashdash(tmp_path):
     settings = ap.write_settings(tmp_path / "settings.json", REPO, tmp_path)
     cmd = session.build_command(["claude"], "-starts with a dash", settings, Limits(budget_usd=2.5), "sonnet")
     assert cmd[-2:] == ["--", "-starts with a dash"]
-    assert cmd[cmd.index("--permission-mode") + 1] == "manual"
+    assert cmd[cmd.index("--permission-mode") + 1] == "default"
     assert cmd[cmd.index("--permission-prompt-tool") + 1] == APPROVE_TOOL
     assert "--strict-mcp-config" in cmd and "--session-id" in cmd
     assert cmd[cmd.index("--max-budget-usd") + 1] == "2.50"

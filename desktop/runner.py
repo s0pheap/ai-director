@@ -6,7 +6,7 @@ exactly as in a terminal. Its ``stream-json`` output becomes ``events.jsonl`` fo
 Kept on purpose (Anthropic's terms for apps that run Claude Code): the binary is unmodified, the
 person signs in through Claude Code itself (``claude auth login``), the app never reads credentials,
 and permissions are never bypassed. Normal work is allowed by a generated ``--settings`` file;
-anything else reaches the person through ``mcp__openmontage__approve`` (``--permission-mode manual``).
+anything else reaches the person through ``mcp__openmontage__approve`` (``--permission-mode default``).
 
 The worker runs one turn at a time (renders are heavy), and only one app may run a state folder
 (``worker.lock``). A turn runs in a Windows Job Object (desktop/proc.py) so stopping it ends
@@ -368,7 +368,7 @@ class ProjectSession:
         return [*claude, "-p", *session, *(["--model", model] if model else []),
                 "--output-format", "stream-json", "--verbose",
                 "--settings", str(settings),
-                "--permission-mode", "manual", "--permission-prompt-tool", APPROVE_TOOL,
+                "--permission-mode", "default", "--permission-prompt-tool", APPROVE_TOOL,
                 "--mcp-config", str(self.mcp_config()), "--strict-mcp-config",
                 "--disallowedTools", *DISALLOWED_TOOLS,
                 "--append-system-prompt", APPEND_PROMPT.format(project=self.project),
