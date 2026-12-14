@@ -660,6 +660,10 @@ class BaseTool(ABC):
                 # reader thread and potentially swallowing the real error text.
                 encoding="utf-8",
                 errors="replace",
+                # Never hand the child our stdin: ffmpeg reads it for keyboard
+                # commands, and an inherited stdin that never closes (a background
+                # shell, a pipe) makes it wait forever after the work is done.
+                stdin=subprocess.DEVNULL,
                 timeout=timeout,
                 cwd=cwd,
                 check=True,

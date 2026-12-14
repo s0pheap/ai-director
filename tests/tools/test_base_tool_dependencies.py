@@ -47,6 +47,16 @@ class BinaryDependencyTests(unittest.TestCase):
         self.assertEqual(ctx.exception.returncode, 7)
         self.assertIn("specific stderr", str(ctx.exception))
 
+    def test_run_command_gives_the_child_a_closed_stdin(self) -> None:
+        # A child that reads stdin (ffmpeg does) must see end-of-input at once,
+        # not wait on whatever stdin this process happens to have.
+        result = DummyTool().run_command(
+            [sys.executable, "-c", "import sys; print(repr(sys.stdin.read()))"],
+            timeout=20,
+        )
+
+        self.assertEqual(result.stdout.strip(), "''")
+
 
 if __name__ == "__main__":
     unittest.main()
